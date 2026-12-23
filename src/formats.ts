@@ -307,8 +307,8 @@ export const targetsFor = (from: Format) => list.filter((to) => canConvert(from,
 
 /** What most people want first, per kind of file. */
 const DEFAULTS: Record<string, string> = {
-  heic: 'jpg', png: 'webp', jpg: 'png', svg: 'png', pdf: 'docx', docx: 'pdf', xlsx: 'csv', csv: 'xlsx', json: 'yaml',
-  mp4: 'webm', wav: 'mp3', mp3: 'm4a', zip: '7z', ttf: 'woff2', otf: 'woff2', srt: 'vtt', gif: 'mp4',
+  heic: 'jpg', png: 'jpg', jpg: 'pdf', svg: 'png', pdf: 'docx', docx: 'pdf', xlsx: 'pdf', csv: 'xlsx', json: 'xlsx',
+  mp4: 'mp3', wav: 'mp3', mp3: 'wav', zip: '7z', ttf: 'woff2', otf: 'woff2', srt: 'vtt', gif: 'mp4',
 }
 const FAMILY_DEFAULTS: Record<Family, string> = {
   image: 'jpg', document: 'pdf', data: 'xlsx', video: 'mp4', audio: 'mp3', archive: 'zip', font: 'ttf',
@@ -317,6 +317,36 @@ export function defaultTarget(from: Format): string {
   const wanted = [DEFAULTS[from.id], FAMILY_DEFAULTS[from.family], 'vtt', 'woff2']
   const targets = targetsFor(from)
   return (wanted.map((id) => targets.find((t) => t.id === id && id !== from.id)).find(Boolean) ?? targets[0]).id
+}
+
+/** The formats most people need, in the order they are offered. */
+const POPULAR: Record<Family, string[]> = {
+  image: ['pdf', 'jpg', 'png', 'webp', 'gif', 'tiff'],
+  document: ['pdf', 'docx', 'jpg', 'txt', 'html', 'epub'],
+  data: ['pdf', 'xlsx', 'csv', 'docx', 'json', 'html'],
+  video: ['mp4', 'mp3', 'gif', 'mov', 'webm', 'wav'],
+  audio: ['mp3', 'wav', 'm4a', 'flac', 'ogg'],
+  archive: ['zip', '7z', 'tgz', 'tar'],
+  font: ['woff2', 'ttf', 'otf', 'woff'],
+}
+/** A short list out of `targets`, so nobody has to read all of them. `chosen` is always in it. */
+export function popular(targets: Format[], from: Format[], count: number, chosen?: Format): Format[] {
+  const wanted = POPULAR[from[0].family].map((id) => targets.find((t) => t.id === id)).filter((t) => t !== undefined)
+  const list = [...new Set([...wanted, ...targets])].filter((t) => from.some((f) => f.id !== t.id)).slice(0, count)
+  return chosen && !list.includes(chosen) ? [...list.slice(0, count - 1), chosen] : list
+}
+
+/** What a format is good for, for people who don't know its name. */
+export const REASONS: Record<string, string> = {
+  pdf: 'Looks the same on every phone and computer.', docx: 'Opens in Word, so you can edit it.', txt: 'Only the words, with no styling.',
+  html: 'Opens in any web browser.', epub: 'For e-readers and book apps.', md: 'Plain text with simple marks for styling.',
+  jpg: 'Opens everywhere. Best for photos.', png: 'Keeps every detail, in a larger file.', webp: 'Small pictures for websites.', gif: 'Short silent clips and simple pictures.', tiff: 'For printing and scans. Large files.',
+  xlsx: 'Opens in Excel and Google Sheets.', csv: 'A plain table that any spreadsheet can open.', json: 'Data for apps and programmers.',
+  mp4: 'Plays on almost every device.', mov: 'Made for Apple video apps.', webm: 'Small video for websites.',
+  mp3: 'Sound that plays on any device.', wav: 'Full quality sound, in a large file.', m4a: 'Small sound files, made for Apple devices.', flac: 'Full quality sound, smaller than WAV.', ogg: 'Small sound files for games and open software.',
+  zip: 'Opens on any computer.', '7z': 'Smaller than ZIP, but needs an app to open.', tgz: 'Common on Linux and Mac.', tar: 'Packs files together without shrinking them.',
+  woff2: 'The smallest font file, for websites.', woff: 'For older websites.', ttf: 'Installs on Windows and Mac.', otf: 'Installs on Windows and Mac.',
+  srt: 'Subtitles that nearly every player reads.', vtt: 'Subtitles for web video.',
 }
 
 export function pairs() {

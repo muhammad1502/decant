@@ -71,9 +71,9 @@ ${n(run.size ? [...run.values()].filter((r) => format(r.from).read).map((r) => r
 
 ## Interface
 
-- Checks passed: ${ui.filter((r) => r.ok).length} of ${ui.length}, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all ten transitions, downloads, errors, stopping, and working offline.
+- Checks passed: ${ui.filter((r) => r.ok).length} of ${ui.length}, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, and working offline.
 - Accessibility: axe reported ${ui.filter((r) => /axe/.test(r.name) && !r.ok).length} pages with problems out of ${ui.filter((r) => /axe/.test(r.name)).length}. No screen reader user has tried it.
-- Frames: ${frames}. Measured on one fast desktop, so a phone will be lower.
+- Frames: ${frames}. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: ${ui.some((r) => /left the device/.test(r.name) && r.ok) ? 'none' : 'see the failed check'}
 
 ## Speed

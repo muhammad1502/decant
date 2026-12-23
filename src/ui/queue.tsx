@@ -1,13 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
-import { targetsFor, type Format } from '../formats'
+import { FORMATS, popular, REASONS, targetsFor, type Format } from '../formats'
 import { groupsFor } from '../settings'
 import { pictureOf } from './preview'
+import { FileIcon } from './file-icon'
 import { FormatMenu } from './menu'
-import { HoldButton, Icon, useMagnet } from './motion'
+import { Icon, useMagnet } from './motion'
 import { calm, Liquid, type LiquidHandle } from './liquid'
-import { allOutputs, bytes, clearJobs, convertAll, convertOne, moveJob, removeJob, saveOutputs, setAllTargets, setJoin, setReading, setTarget, stopAll, useStore, type Job } from './store'
+import { allOutputs, bytes, clearJobs, convertAll, convertOne, moveJob, removeJob, saveOutputs, setAllTargets, setJoin, setTarget, stopAll, useStore, type Job } from './store'
 
-const short = (f: Format) => (f.exts[0].length <= 5 && f.family !== 'document' ? f.exts[0].toUpperCase() : f.label.length <= 12 ? f.label : f.exts[0].toUpperCase())
+/** The name people see on the file itself, or the full name where several formats share an ending. */
+const short = (f: Format) => {
+  const [ext] = f.exts
+  return f.id === 'tiff' ? 'TIFF' : ext.length <= 5 && FORMATS.find((o) => o.exts[0] === ext) === f ? ext.toUpperCase() : f.label
+}
+const total = (jobs: Job[]) => jobs.flatMap((j) => j.outputs).reduce((n, o) => n + o.blob.size, 0)
+const canJoin = (jobs: Job[]) => jobs.length > 1 && jobs.every((j) => j.to.id === 'pdf')
+
+function progressOf(jobs: Job[]) {
+  const count = (s: Job['status']) => jobs.filter((j) => j.status === s).length
+  const working = count('working'), done = count('done'), failed = count('error'), ready = count('ready')
+  return {
+    done, failed, todo: ready + failed,
+    phase: working ? 'working' as const : ready || (failed && !done) ? 'ready' as const : 'done' as const,
+    part: jobs.reduce((n, j) => n + (j.status === 'working' ? j.progress : j.status === 'ready' ? 0 : 1), 0) / Math.max(1, jobs.length),
+  }
+}
+
+const doing = (j: Job) => (/^Loading|^Waiting$|^$/.test(j.stage) ? 'Getting ready' : j.stage)
+
+/** "34% smaller", said the same way when the news is bad. */
+function change(from: number, to: number) {
+  const by = Math.round(Math.abs(1 - to / from) * 100)
+  return !by ? 'Same size' : to > from ? (to >= from * 2 ? `${(to / from).toFixed(to < from * 9.95 ? 1 : 0)}× larger` : `${by}% larger`) : `${by}% smaller`
+}
 
 function Thumb({ job }: { job: Job }) {
   const [url, setUrl] = useState<string | null>()
@@ -29,7 +54,7 @@ function Thumb({ job }: { job: Job }) {
     <span className="thumb" data-family={job.from.family} data-shown={shown || undefined} aria-hidden="true">
       {url === undefined && <span className="skeleton" />}
       {url && <img src={url} alt="" draggable={false} onLoad={() => setShown(true)} onError={() => setUrl(null)} />}
-      {url === null && <span className="thumb-ext">{job.from.exts[0].slice(0, 4)}</span>}
+      {url === null && <FileIcon family={job.from.family} ext={job.from.exts[0]} />}
     </span>
   )
 }
@@ -56,50 +81,106 @@ function still(file: File): Promise<Blob | null> {
   })
 }
 
-/** Two capsules. The left one pours into the right one as the file converts. */
-function Vessel({ job }: { job: Job }) {
-  const [open, setOpen] = useState<'from' | 'to' | null>(null)
-  const left = useRef<HTMLButtonElement>(null), right = useRef<HTMLButtonElement>(null)
+/** The new format of one file in a list. It fills up as the file converts. */
+function Target({ job }: { job: Job }) {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const liquid = useRef<LiquidHandle>(null)
   const working = job.status === 'working'
-  const level = job.status === 'done' ? 1 : working ? Math.max(0.04, job.progress) : 0
   useEffect(() => { if (job.status === 'done') liquid.current?.kick(90) }, [job.status])
-  const several = job.readings.length > 1
-  return (
-    <div className="vessel" data-status={job.status}>
-      <button type="button" className="capsule capsule-from" ref={left} data-family={job.from.family} disabled={!several || working} aria-haspopup={several ? 'dialog' : undefined}
-        aria-label={several ? `${short(job.from)}. Change how this file is read` : `${short(job.from)}, the current format`} onClick={() => setOpen('from')}>{short(job.from)}{several && <Icon name="chevron" size={14} />}</button>
-      <span className="spout" data-from={job.from.family} data-to={job.to.family} aria-hidden="true" />
-      <button type="button" className="capsule capsule-to" ref={right} data-family={job.to.family} data-from={job.from.family} disabled={working} aria-haspopup="dialog" aria-expanded={open === 'to'}
-        aria-label={`${short(job.to)}, the new format. Change it`} onClick={() => setOpen('to')}>
-        <Liquid level={level} axis="x" ref={liquid} />
-        <span className="capsule-text">{short(job.to)}{job.status === 'done' ? <Icon name="check" size={16} /> : !working && <Icon name="chevron" size={14} />}</span>
-      </button>
-      {open === 'from' && <FormatMenu anchor={left.current!} formats={job.readings} value={job.from.id} title="Read this file as" onPick={(f) => setReading(job.id, f)} onClose={() => setOpen(null)} />}
-      {open === 'to' && <FormatMenu anchor={right.current!} formats={targetsFor(job.from)} value={job.to.id} title="Convert to" onPick={(f) => setTarget(job.id, f)} onClose={() => setOpen(null)} />}
+  const targets = targetsFor(job.from)
+  return <>
+    <button type="button" className="capsule-to" ref={button} data-family={job.to.family} disabled={working} aria-haspopup="dialog" aria-expanded={open}
+      aria-label={`To ${short(job.to)}. Change the new format of ${job.file.name}`} onClick={() => setOpen(true)}>
+      <Liquid level={job.status === 'done' ? 1 : working ? Math.max(0.04, job.progress) : 0} axis="x" ref={liquid} />
+      <span className="capsule-text"><span>to</span> {short(job.to)}{!working && <Icon name="chevron" size={14} />}</span>
+    </button>
+    {open && <FormatMenu anchor={button.current!} formats={targets} popular={popular(targets, [job.from], 6)} value={job.to.id} title={`Convert ${job.file.name} to`} onPick={(f) => setTarget(job.id, f)} onClose={() => setOpen(false)} />}
+  </>
+}
+
+/** The formats as pictures: the likely ones first, the rest one tap away. */
+function Picker({ jobs }: { jobs: Job[] }) {
+  const [open, setOpen] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
+  const targets = targetsFor(jobs[0].from).filter((f) => jobs.every((j) => targetsFor(j.from).includes(f)))
+  const chosen = jobs.every((j) => j.to.id === jobs[0].to.id) ? jobs[0].to : undefined
+  if (!targets.length) return <p className="stage-note">These files can’t share one format. Pick one next to each file.</p>
+  const shown = popular(targets, jobs.map((j) => j.from), targets.length > 6 ? 5 : 6, chosen)
+  return <>
+    <div className="tiles" role="group" aria-labelledby="stage-title">
+      {shown.map((f) => (
+        <button key={f.id} type="button" className="tile" data-family={f.family} aria-pressed={f === chosen} onClick={() => setAllTargets(f.id)}>
+          <FileIcon family={f.family} ext={f.exts[0]} /><span>{short(f)}</span>
+          {f === chosen && <span className="tile-check"><Icon name="check" size={14} /></span>}
+        </button>
+      ))}
+      {targets.length > shown.length && <button type="button" className="tile tile-more" ref={more} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+        <span className="more-dots"><Icon name="more" size={28} /></span><span>{targets.length - shown.length} more</span>
+      </button>}
     </div>
+    <p className="stage-note" aria-live="polite">{chosen ? <><b>{chosen.label}.</b> {REASONS[chosen.id] ?? `A .${chosen.exts[0]} file.`}</> : 'Pick one for all of them, or choose next to each file.'}</p>
+    {canJoin(jobs) && <JoinRow />}
+    {open && <FormatMenu anchor={more.current!} formats={targets} popular={shown} value={chosen?.id} title="Convert to" onPick={setAllTargets} onClose={() => setOpen(false)} />}
+  </>
+}
+
+function JoinRow() {
+  const { join } = useStore()
+  return <label className="join"><span>Join into one PDF<small>{join ? 'Drag the files below into order.' : 'Off makes one PDF for each file.'}</small></span><input type="checkbox" role="switch" className="switch" checked={join} onChange={(e) => setJoin(e.target.checked)} /></label>
+}
+
+/** The top of the page says one thing at a time: pick a format, wait, or here is your file. */
+function Stage({ jobs }: { jobs: Job[] }) {
+  const { joined } = useStore()
+  const { phase, done, failed, part } = progressOf(jobs)
+  const title = useRef<HTMLHeadingElement>(null)
+  // The start screen just left, so the reader starts again from here.
+  useEffect(() => title.current?.focus({ preventScroll: true }), [])
+  const one = jobs.length === 1, lead = jobs[0], good = jobs.filter((j) => j.status === 'done')
+  const to = (phase === 'done' ? good[0] : jobs.find((j) => j.status === 'working') ?? lead).to
+  const same = jobs.every((j) => j.to.id === to.id)
+  const name = same ? short(to) : ''
+  const now = jobs.find((j) => j.status === 'working' && j.stage !== 'Waiting') ?? lead
+  const before = good.reduce((n, j) => n + j.file.size, 0)
+  const after = joined ? joined.blob.size : total(good)
+  const heading = phase === 'ready' ? (failed === jobs.length ? 'That didn’t work. Try another format' : one ? 'What should it become?' : `What should these ${jobs.length} files become?`)
+    : phase === 'working' ? (one ? `Making your ${name} file` : `Converting ${jobs.length} files`)
+    : joined ? 'Your joined PDF is ready' : failed ? `${done} of ${jobs.length} files are ready` : one ? `Your ${name} file is ready` : `Your ${jobs.length} files are ready`
+  return (
+    <section className="stage" data-phase-of={phase} aria-labelledby="stage-title">
+      {phase !== 'ready' && <div className="stage-art" aria-hidden="true">
+        {phase === 'working' && <><FileIcon family={now.from.family} ext={now.from.exts[0]} /><span className="flow"><i /><i /><i /></span></>}
+        <span className="made"><FileIcon family={to.family} ext={same || phase === 'working' ? to.exts[0] : undefined} level={phase === 'done' ? 1 : Math.max(0.04, part)} />{phase === 'done' && <span className="made-check"><Icon name="check" size={22} /></span>}</span>
+      </div>}
+      <h1 id="stage-title" ref={title} tabIndex={-1}>{heading}</h1>
+      <span className="visually-hidden" role="status">{phase === 'ready' ? '' : heading}</span>
+      {phase === 'ready' && <Picker jobs={jobs} />}
+      {phase === 'working' && <p className="stage-note">{one ? '' : `${done} of ${jobs.length} finished. `}{doing(now)}, {Math.round(part * 100)}%</p>}
+      {phase === 'done' && <>
+        <p className="stage-note result"><span>{bytes(before)}</span><Icon name="arrow" size={16} /><b>{bytes(after)}</b><span className="result-change" data-up={after > before || undefined}>{change(before, after)}</span></p>
+        {one && lead.notes.length > 0 && <p className="stage-note">{lead.notes[0]}</p>}
+      </>}
+    </section>
   )
 }
 
 function Status({ job }: { job: Job }) {
   if (job.status === 'error') return <span className="job-meta job-error">Not converted. {job.error}</span>
-  if (job.status === 'working') return <span className="job-meta">{job.stage || 'Converting'}{job.progress > 0.3 && job.progress < 1 ? `, ${Math.round(((job.progress - 0.3) / 0.65) * 100)}%` : ''}</span>
-  if (job.status === 'done') {
-    const size = job.outputs.reduce((n, o) => n + o.blob.size, 0)
-    const saved = Math.round((1 - size / job.file.size) * 100)
-    return <span className="job-meta">{bytes(size)}{saved > 0 ? `, ${saved}% smaller` : ''}{job.outputs.length > 1 ? `, ${job.outputs.length} files` : ''}{job.notes.length ? `. ${job.notes[0]}` : ''}</span>
-  }
+  if (job.status === 'working') return <span className="job-meta">{doing(job)}{job.progress > 0.3 && job.progress < 1 ? `, ${Math.round(((job.progress - 0.3) / 0.65) * 100)}%` : ''}</span>
+  if (job.status === 'done') return <span className="job-meta">{bytes(total([job]))}, {change(job.file.size, total([job])).toLowerCase()}{job.outputs.length > 1 ? `, ${job.outputs.length} files` : ''}{job.notes.length ? `. ${job.notes[0]}` : ''}</span>
   const huge = job.from.engine === 'media' && job.from.family === 'video' && job.file.size > 200e6
-  return <span className="job-meta">{bytes(job.file.size)}{job.file.size > 1.9e9 ? '. Too large for a browser to convert' : huge ? '. Large video, this will take several minutes' : ''}</span>
+  return <span className="job-meta">{job.from.label}, {bytes(job.file.size)}{job.file.size > 1.9e9 ? '. Too large for a browser to convert' : huge ? '. Large video, this will take several minutes' : ''}</span>
 }
 
-export function Queue({ onOpen }: { onOpen: (id: string) => void }) {
-  const { jobs } = useStore()
+export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: () => void }) {
+  const { jobs, join } = useStore()
   const list = useRef<HTMLUListElement>(null)
   const [dragging, setDragging] = useState<string | null>(null)
-  const [menu, setMenu] = useState(false)
-  const all = useRef<HTMLButtonElement>(null)
-  const shared = jobs.length > 1 ? targetsFor(jobs[0].from).filter((f) => jobs.every((j) => targetsFor(j.from).includes(f))) : []
+  const one = jobs.length === 1
+  const { phase } = progressOf(jobs)
+  // Order only matters when the files end up in one PDF.
+  const sortable = join && canJoin(jobs) && phase === 'ready'
 
   /** The lifted row leans with the speed of the hand and swings back when it stops. */
   const lift = (e: React.PointerEvent<HTMLElement>, id: string) => {
@@ -148,67 +229,62 @@ export function Queue({ onOpen }: { onOpen: (id: string) => void }) {
     frame = requestAnimationFrame(paint)
   }
 
+  const rows = (
+    <ul className="jobs" key="files" ref={list} aria-label="Your files">
+      {jobs.map((job, i) => (
+        <li key={job.id} className="job" data-status={job.status} data-lifted={dragging === job.id || undefined}>
+          {sortable && <button type="button" className="grip" aria-label={`Move ${job.file.name}, position ${i + 1} of ${jobs.length}. Use the arrow keys`} onPointerDown={(e) => lift(e, job.id)}
+            onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); moveJob(job.id, i + d) } }}><Icon name="grip" /></button>}
+          <Thumb job={job} />
+          <div className="job-text"><span className="job-name" title={job.file.name}>{job.file.name}</span><Status job={job} /></div>
+          <div className="job-actions">
+            {(!one || job.status === 'done') && <Target job={job} />}
+            {job.status === 'error' && !one && <button type="button" className="small-button" aria-label={`Try again with ${job.file.name}`} onClick={() => convertOne(job.id)}><Icon name="retry" size={16} />Try again</button>}
+            {(job.status === 'ready' || job.status === 'error') && <button type="button" className="small-button" aria-haspopup="dialog" aria-label={`Settings for ${job.file.name}, ${groupsFor(job.from, job.to).reduce((n, g) => n + g.controls.length, 0)} options`} onClick={() => onOpen(job.id)}><Icon name="sliders" size={16} />Settings</button>}
+            {job.status === 'done' && <button type="button" className="small-button" aria-haspopup="dialog" aria-label={`View ${job.file.name}`} onClick={() => onOpen(job.id)}><Icon name="eye" size={16} />View</button>}
+            {job.status === 'done' && !one && <button type="button" className="icon-button" aria-label={`Download ${job.file.name} as ${job.to.label}`} title="Download" onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" /></button>}
+          </div>
+          <button type="button" className="icon-button job-remove" title="Remove" aria-label={job.status === 'working' ? `Stop and remove ${job.file.name}` : `Remove ${job.file.name}`} onClick={() => removeJob(job.id)}><Icon name="close" /></button>
+        </li>
+      ))}
+    </ul>
+  )
+  const stage = <Stage key="stage" jobs={jobs} />
   return (
-    <section className="queue" aria-labelledby="queue-title">
+    <div className="queue">
       <div className="queue-head">
-        <h2 id="queue-title">{jobs.length} {jobs.length === 1 ? 'file' : 'files'}</h2>
-        <div className="queue-tools">
-          {shared.length > 0 && <button type="button" className="small-button" ref={all} aria-haspopup="dialog" onClick={() => setMenu(true)}>Convert all to<Icon name="chevron" size={14} /></button>}
-          <HoldButton onDone={clearJobs} aria-label="Hold to clear all files">Hold to clear</HoldButton>
-        </div>
+        <span className="queue-count">{jobs.length} {one ? 'file' : 'files'}</span>
+        <button type="button" className="small-button" onClick={onAdd}><Icon name="plus" size={16} />Add files</button>
+        <button type="button" className="small-button" onClick={clearJobs}>{phase === 'done' ? 'Start over' : 'Clear'}</button>
       </div>
-      <ul className="jobs" ref={list}>
-        {jobs.map((job, i) => (
-          <li key={job.id} className="job" data-status={job.status} data-lifted={dragging === job.id || undefined}>
-            {jobs.length > 1 && <button type="button" className="grip" aria-label={`Move ${job.file.name}, position ${i + 1} of ${jobs.length}. Use the arrow keys`} onPointerDown={(e) => lift(e, job.id)}
-              onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); moveJob(job.id, i + d) } }}><Icon name="grip" /></button>}
-            <Thumb job={job} />
-            <div className="job-text"><span className="job-name" title={job.file.name}>{job.file.name}</span><Status job={job} /></div>
-            <Vessel job={job} />
-            <div className="job-actions">
-              {job.status === 'done' && <button type="button" className="icon-button" aria-label={`Download ${job.file.name} as ${job.to.label}`} onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" /></button>}
-              {job.status === 'error' && <button type="button" className="icon-button" aria-label={`Try ${job.file.name} again`} onClick={() => convertOne(job.id)}><Icon name="retry" /></button>}
-              {job.status !== 'working' && <button type="button" className="icon-button" aria-haspopup="dialog" aria-label={job.status === 'done' ? `View ${job.file.name}` : `Settings for ${job.file.name}, ${groupsFor(job.from, job.to).reduce((n, g) => n + g.controls.length, 0)} options`} onClick={() => onOpen(job.id)}><Icon name={job.status === 'done' ? 'eye' : 'sliders'} /></button>}
-              <button type="button" className="icon-button" aria-label={job.status === 'working' ? `Stop and remove ${job.file.name}` : `Remove ${job.file.name}`} onClick={() => removeJob(job.id)}><Icon name="close" /></button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {menu && <FormatMenu anchor={all.current!} formats={shared} title="Convert every file to" onPick={setAllTargets} onClose={() => setMenu(false)} />}
-    </section>
+      {/* One file reads as a sentence: this file, becomes this. A long list would push the choice off the screen. */}
+      {one && phase === 'ready' ? [rows, stage] : [stage, rows]}
+      <ActionBar />
+    </div>
   )
 }
 
 /** One button all the way through: it starts the work, fills as it runs, then hands over the files. */
-export function ActionBar() {
-  const { jobs, join, joined } = useStore()
+function ActionBar() {
+  const { jobs } = useStore()
   const button = useRef<HTMLButtonElement>(null)
   const liquid = useRef<LiquidHandle>(null)
   useMagnet(button)
-  const working = jobs.filter((j) => j.status === 'working')
-  const done = jobs.filter((j) => j.status === 'done')
-  const todo = jobs.length - done.length - working.length
-  const failed = jobs.filter((j) => j.status === 'error').length
-  const phase = working.length ? 'working' : todo - failed > 0 || (failed && !done.length) ? 'ready' : 'done'
-  const progress = jobs.length ? jobs.reduce((n, j) => n + (j.status === 'working' ? j.progress : j.status === 'done' || j.status === 'error' ? 1 : 0), 0) / jobs.length : 0
+  const { phase, todo, failed, part } = progressOf(jobs)
   useEffect(() => { if (phase === 'done') liquid.current?.kick(120) }, [phase])
   const files = allOutputs().length
-  const canJoin = jobs.length > 1 && jobs.every((j) => j.to.id === 'pdf')
   const lead = jobs[0]
-  const label = phase === 'working' ? `${Math.round(progress * 100)}%` : phase === 'ready' ? (failed === todo ? 'Try again' : `Convert ${todo === 1 ? 'file' : `${todo} files`}`) : files === 1 ? 'Download' : `Download ${files} files`
+  const same = jobs.every((j) => j.to.id === lead.to.id)
+  const label = phase === 'working' ? 'Stop' : phase === 'ready' ? (failed === todo ? 'Try again' : `Convert ${todo === 1 ? '' : `${todo} files `}${same ? `to ${short(lead.to)}` : ''}`.trim()) : files === 1 ? 'Download' : `Download ${files} files`
 
   return (
     <div className="action-bar">
-      <div className="action-inner">
-        {canJoin && <label className="join"><span>Join into one PDF</span><input type="checkbox" role="switch" className="switch" checked={join} disabled={phase === 'working'} onChange={(e) => setJoin(e.target.checked)} /></label>}
-        {joined && phase === 'done' && <span className="visually-hidden" role="status">The PDFs were joined.</span>}
-        <button type="button" ref={button} className="button button-pour" data-phase={phase} data-from={lead.from.family} data-family={lead.to.family}
-          aria-label={phase === 'working' ? `Converting, ${label}. Press to stop` : undefined}
-          onClick={() => (phase === 'working' ? stopAll() : phase === 'ready' ? convertAll() : saveOutputs(allOutputs(), 'Decant'))}>
-          <Liquid level={phase === 'ready' ? 0 : phase === 'done' ? 1 : Math.max(0.03, progress)} axis="x" ref={liquid} />
-          <span className="pour-label" key={phase}><Icon name={phase === 'working' ? 'close' : phase === 'ready' ? 'convert' : 'down'} />{label}</span>
-        </button>
-      </div>
+      <button type="button" ref={button} className="button button-pour" data-phase={phase} data-from={lead.from.family} data-family={lead.to.family}
+        aria-label={phase === 'working' ? `Stop converting, ${Math.round(part * 100)}% done` : undefined}
+        onClick={() => (phase === 'working' ? stopAll() : phase === 'ready' ? convertAll() : saveOutputs(allOutputs(), 'Decant'))}>
+        <Liquid level={phase === 'ready' ? 0 : phase === 'done' ? 1 : Math.max(0.03, part)} axis="x" ref={liquid} />
+        <span className="pour-label" key={phase}><Icon name={phase === 'working' ? 'close' : phase === 'ready' ? 'convert' : 'down'} />{label}</span>
+      </button>
     </div>
   )
 }

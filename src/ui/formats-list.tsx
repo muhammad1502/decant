@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { FAMILIES, FORMATS, targetsFor, type Family } from '../formats'
+import { FileIcon } from './file-icon'
 import { Heart, Icon, Tabs } from './motion'
 import { toggleFavourite, useStore } from './store'
 
@@ -16,7 +17,7 @@ export function FormatsList() {
   return (
     <section className="block" id="formats" aria-labelledby="formats-title">
       <h2 id="formats-title">{FORMATS.length} formats</h2>
-      <p className="block-intro">Tap a heart to keep a format at the top of the list and use it first.</p>
+      <p className="block-intro">Tap a heart to make a format your first choice.</p>
       <div className="formats-bar">
         <div className="scroll-tabs"><Tabs items={FAMILIES.map((f) => [f.id, f.plural])} value={family} onChange={(f) => { setFamily(f); setQuery(''); setSearching(false); setAll(false) }} label="Kind of file" /></div>
         <div className="search" data-open={searching || !!query || undefined}>
@@ -31,7 +32,7 @@ export function FormatsList() {
           const n = f.read ? targetsFor(f).length : 0
           return (
             <li key={f.id} data-family={f.family}>
-              <span className="dot" aria-hidden="true" />
+              <FileIcon family={f.family} />
               <div><span className="format-name">{f.label} <code>.{f.exts[0]}</code></span><span className="format-does">{f.read ? `Turns into ${n} formats${f.write ? '' : ', read only'}` : 'Output only'}</span></div>
               <Heart on={favourites.includes(f.id)} onChange={() => toggleFavourite(f.id)} label={`${f.label}, favorite`} />
             </li>

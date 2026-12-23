@@ -21,6 +21,9 @@ const toggle = (key: string, label: string, def: boolean, more: Partial<Base> = 
 const words = (key: string, label: string, placeholder = '', more: Partial<Base> = {}): Control => ({ type: 'text', key, label, def: '', placeholder, ...more })
 const time = (key: string, label: string, more: Partial<Base> = {}): Control => ({ type: 'time', key, label, def: 0, ...more })
 
+/** The settings most people come for. The rest wait behind "Show all". */
+export const MAIN = new Set(['quality', 'targetKB', 'targetMB', 'resize', 'percent', 'width', 'height', 'crop', 'paper', 'picturePaper', 'landscape', 'fontSize', 'pageNumbers', 'pages', 'renderDpi', 'start', 'end', 'at', 'mute', 'audioBitrate', 'sheet', 'sheetName', 'delimiter', 'indent'])
+
 const HAS_QUALITY = new Set(['jpg', 'webp', 'avif', 'jxl', 'jp2', 'j2k', 'jng'])
 const HAS_LOSSLESS = new Set(['webp', 'avif', 'jxl'])
 const HAS_PROFILE = new Set(['jpg', 'png', 'webp', 'avif', 'tiff', 'psd', 'psb', 'jp2', 'j2k', 'miff'])

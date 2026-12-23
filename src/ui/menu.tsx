@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FAMILIES, type Format } from '../formats'
-import { Heart, Icon } from './motion'
-import { toggleFavourite, useStore } from './store'
+import { FAMILIES, REASONS, type Format } from '../formats'
+import { FileIcon } from './file-icon'
+import { Icon } from './motion'
+import { useStore } from './store'
 
 /** Opens out of the control that was pressed, and closes back into it. */
-export function FormatMenu({ anchor, formats, value, title, onPick, onClose }: { anchor: HTMLElement; formats: Format[]; value?: string; title: string; onPick: (id: string) => void; onClose: () => void }) {
+export function FormatMenu({ anchor, formats, popular, value, title, onPick, onClose }: { anchor: HTMLElement; formats: Format[]; popular: Format[]; value?: string; title: string; onPick: (id: string) => void; onClose: () => void }) {
   const { favourites } = useStore()
   const box = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
@@ -16,13 +17,16 @@ export function FormatMenu({ anchor, formats, value, title, onPick, onClose }: {
     const q = query.trim().toLowerCase().replace(/^\./, '')
     const hits = formats.filter((f) => !q || f.label.toLowerCase().includes(q) || f.id.includes(q) || f.exts.some((e) => e.startsWith(q)) || f.group.toLowerCase().includes(q))
     const loved = q ? [] : hits.filter((f) => favourites.includes(f.id))
-    const out: [string, Format[]][] = loved.length ? [['Favorites', loved]] : []
+    const first = q ? [] : popular.filter((f) => !loved.includes(f))
+    const out: [string, Format[]][] = []
+    if (loved.length) out.push(['Favorites', loved])
+    if (first.length) out.push(['Popular', first])
     for (const fam of FAMILIES) {
-      const groups = Object.groupBy(hits.filter((f) => f.family === fam.id && !loved.includes(f)), (f) => (f.group === 'Everyday' ? fam.plural : f.group))
+      const groups = Object.groupBy(hits.filter((f) => f.family === fam.id && !loved.includes(f) && !first.includes(f)), (f) => (f.group === 'Everyday' ? fam.plural : f.group))
       for (const [name, list] of Object.entries(groups)) out.push([name, list!])
     }
     return out
-  }, [formats, query, favourites])
+  }, [formats, popular, query, favourites])
   const flat = sections.flatMap(([, l]) => l)
   const current = flat.find((f) => f.id === active) ?? flat[0]
 
@@ -44,7 +48,8 @@ export function FormatMenu({ anchor, formats, value, title, onPick, onClose }: {
       el.style.transformOrigin = `${a.left + a.width / 2 - x}px ${down ? '-8px' : 'calc(100% + 8px)'}`
     }
     place()
-    el.querySelector('input')?.focus({ preventScroll: true })
+    // On a phone the keyboard would cover the list, so the search box waits to be tapped.
+    ;(matchMedia('(pointer: coarse)').matches ? el : el.querySelector('input'))?.focus({ preventScroll: true })
     el.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'center' })
     const away = (e: PointerEvent) => { if (!el.contains(e.target as Node) && !anchor.contains(e.target as Node)) close() }
     window.addEventListener('resize', place)
@@ -65,7 +70,7 @@ export function FormatMenu({ anchor, formats, value, title, onPick, onClose }: {
   return createPortal(
     <>
       <div className="menu-veil" data-closing={closing || undefined} />
-      <div className="menu" ref={box} role="dialog" aria-label={title} data-closing={closing || undefined} onKeyDown={keys}
+      <div className="menu" ref={box} tabIndex={-1} role="dialog" aria-label={title} data-closing={closing || undefined} onKeyDown={keys}
         onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) close() }}>
         <div className="menu-search">
           <Icon name="search" />
@@ -79,7 +84,7 @@ export function FormatMenu({ anchor, formats, value, title, onPick, onClose }: {
               {list.map((f) => (
                 <div key={f.id} id={`pick-${f.id}`} role="option" aria-selected={f.id === value} className="menu-item" data-active={f === current || undefined} data-family={f.family}
                   onPointerMove={() => setActive(f.id)} onClick={() => pick(f)}>
-                  <span className="dot" aria-hidden="true" /><span className="menu-name">{f.label}</span><code>.{f.exts[0]}</code>
+                  <FileIcon family={f.family} /><span className="menu-name">{f.label}{(name === 'Popular' || name === 'Favorites') && REASONS[f.id] && <small>{REASONS[f.id]}</small>}</span><code>.{f.exts[0]}</code>
                   {f.id === value && <Icon name="check" size={16} />}
                 </div>
               ))}
@@ -87,7 +92,6 @@ export function FormatMenu({ anchor, formats, value, title, onPick, onClose }: {
           ))}
           {!flat.length && <p className="menu-empty">Nothing matches “{query}”. This file can’t become that format.</p>}
         </div>
-        {current && <div className="menu-foot"><span>Keep {current.label} at the top</span><Heart on={favourites.includes(current.id)} onChange={() => toggleFavourite(current.id)} label={`${current.label}, favorite`} /></div>}
       </div>
     </>, document.body)
 }

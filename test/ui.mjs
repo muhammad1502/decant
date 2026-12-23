@@ -25,6 +25,12 @@ async function open(options = {}) {
 }
 const add = async (page, ...n) => { await page.setInputFiles('input[type=file]', files(...n)); await page.waitForTimeout(400) }
 const style = (page, sel, prop) => page.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], prop)
+/** Picks a format through the full list: for every file, or with `i`, for one row. */
+const pick = async (page, word, i) => {
+  await (i === undefined ? page.locator('.tile-more') : page.locator('.capsule-to').nth(i)).click()
+  await page.locator('.menu input').fill(word); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+}
+const showAll = (page) => page.getByRole('button', { name: /Show all \d+ settings/ }).click()
 const convertAll = async (page) => { await page.locator('.button-pour').click(); await page.waitForSelector('[data-phase=done]', { timeout: 60000 }) }
 
 const suites = {
@@ -43,7 +49,7 @@ const suites = {
         return [...bad]
       })
       check(`${name}: no thin small text`, !small.length, small.join(', '))
-      const lines = await page.evaluate(() => [...document.querySelectorAll('button, .button')].filter((b) => b.checkVisibility() && !b.matches('.big-capsule, .shortcuts button')).filter((b) => { const r = document.createRange(); r.selectNodeContents(b); const t = [...r.getClientRects()].filter((x) => x.width > 2 && x.height > 8); return t.length && Math.max(...t.map((x) => x.top)) - Math.min(...t.map((x) => x.top)) > 16 }).map((b) => b.textContent))
+      const lines = await page.evaluate(() => [...document.querySelectorAll('button, .button')].filter((b) => b.checkVisibility() && !b.matches('.tile, .shortcuts button')).filter((b) => { const t = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const r = document.createRange(); r.selectNodeContents(w.currentNode); t.push(...[...r.getClientRects()].filter((x) => x.width > 2 && x.height > 8)) } return t.length && Math.max(...t.map((x) => x.top)) - Math.min(...t.map((x) => x.top)) > 16 }).map((b) => b.textContent))
       check(`${name}: buttons stay on one line`, !lines.length, lines.join(', '))
     }
     const wcag = async (page, name) => {
@@ -65,6 +71,7 @@ const suites = {
       await wcag(page, `${colorScheme} menu`)
       await page.keyboard.press('Escape')
       await page.waitForTimeout(300)
+      await pick(page, 'png', 0)
       await page.getByRole('button', { name: /Settings for jpg/ }).click()
       await page.waitForSelector('.compare img', { timeout: 30000 })
       await wcag(page, `${colorScheme} sheet`)
@@ -72,6 +79,14 @@ const suites = {
       await page.keyboard.press('Escape')
       await page.waitForTimeout(400)
       for (const width of [320, 375, 834, 1440]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(200); await audit(page, `${colorScheme} queue ${width}`) }
+      await page.setViewportSize({ width: 1280, height: 860 })
+      await convertAll(page)
+      await wcag(page, `${colorScheme} done`)
+      for (const width of [320, 375, 834, 1440]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(200); await audit(page, `${colorScheme} done ${width}`) }
+      await page.getByRole('button', { name: 'Start over' }).click()
+      await add(page, 'jpg.jpg')
+      await wcag(page, `${colorScheme} one file`)
+      for (const width of [320, 375, 834, 1440]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(200); await audit(page, `${colorScheme} one file ${width}`) }
       check(`${colorScheme}: no errors on the page`, !page.problems.length, page.problems.join(' | '))
     }))
     const page = await open()
@@ -92,9 +107,11 @@ const suites = {
   async motion() {
     const page = await open()
     await add(page, 'jpg.jpg', 'png.png', 'webp.webp')
+    await pick(page, 'avif')
     // The numbers match the list of transitions that was asked for.
     const row = page.locator('.job').first()
     await page.getByRole('button', { name: /Settings for jpg/ }).click()
+    await showAll(page)
     await page.waitForTimeout(700)
     const sw = page.locator('.sheet .switch').first()
     const box = await sw.boundingBox()
@@ -120,6 +137,9 @@ const suites = {
     check('origin aware menu', Math.abs(parseFloat(origin) - place) < 2, `${origin} vs ${place}`)
     await page.keyboard.press('Escape'); await page.waitForTimeout(300)
 
+    check('nothing to drag until order matters', await page.locator('.grip').count() === 0)
+    await page.locator('.tile', { hasText: 'PDF' }).click()
+    await page.locator('.join .switch').check()
     const grip = await page.locator('.grip').first().boundingBox()
     await page.mouse.move(grip.x + 10, grip.y + 20); await page.mouse.down()
     let lean = 0
@@ -128,6 +148,7 @@ const suites = {
     check('velocity tilt', lean > 0.4 && lean < 12, lean)
     check('dragging reorders', !(await page.locator('.job-name').first().textContent()).startsWith('jpg'), await page.locator('.job-name').allTextContents())
 
+    await page.locator('.join .switch').uncheck()
     const pour = await page.locator('.button-pour').boundingBox()
     await page.mouse.move(pour.x + pour.width / 2 + 40, pour.y - 14); await page.waitForTimeout(500)
     check('magnetic button', parseFloat((await page.locator('.button-pour').evaluate((e) => e.style.translate)) || 0) > 1, await page.locator('.button-pour').evaluate((e) => e.style.translate))
@@ -136,11 +157,14 @@ const suites = {
     await page.waitForSelector('[data-phase=done]', { timeout: 60000 })
     check('button hands over the files', /Download 3 files/.test(await page.locator('.button-pour').textContent()))
 
-    const hold = await page.locator('.hold').boundingBox()
-    await page.mouse.move(hold.x + 20, hold.y + 15); await page.mouse.down(); await page.waitForTimeout(350); await page.mouse.up()
-    check('a short press clears nothing', await page.locator('.job').count() === 3)
-    await page.mouse.down(); await page.waitForTimeout(1200); await page.mouse.up()
-    check('hold to confirm', await page.locator('.job').count() === 0)
+    await page.getByRole('button', { name: 'Start over' }).click(); await page.waitForTimeout(300)
+    check('start over goes back to the start', await page.locator('.job').count() === 0 && await page.locator('.start').isVisible())
+    await page.locator('.toast button').click(); await page.waitForTimeout(300)
+    check('and undo brings the finished files back', await page.locator('.job[data-status=done]').count() === 3)
+    const names = await page.locator('.job-name').allTextContents()
+    await page.locator('.job-remove').nth(1).click(); await page.locator('.toast button').click(); await page.waitForTimeout(200)
+    check('undo puts one file back in its place', (await page.locator('.job-name').allTextContents()).join() === names.join())
+    await page.locator('.brand').click(); await page.waitForTimeout(300)
 
     const search = page.locator('.search')
     const before = (await search.boundingBox()).width
@@ -156,11 +180,11 @@ const suites = {
     // Frame rate while everything on the page moves at once, and while video converts.
     const frames = (ms) => page.evaluate((ms) => new Promise((ok) => { const t = [], end = performance.now() + ms; const f = (n) => { t.push(n); n < end ? requestAnimationFrame(f) : ok(t) }; requestAnimationFrame(f) }), ms).then((t) => { const d = t.slice(1).map((v, i) => v - t[i]).sort((p, q) => p - q); return { fps: 1000 / (d.reduce((p, q) => p + q, 0) / d.length), slow: d[Math.floor(d.length * 0.99)] } })
     await page.evaluate(() => scrollTo(0, 0))
-    const rack = await page.locator('.rack').boundingBox()
+    const rack = await page.locator('.start').boundingBox()
     let moving = true
     const sweep = (async () => { for (let i = 0; moving; i++) { await page.mouse.move(rack.x + (Math.sin(i / 6) * 0.5 + 0.5) * rack.width, rack.y + 100); await page.waitForTimeout(8) } })()
     const f1 = await frames(2500); moving = false; await sweep
-    check('hero liquid: at least 24 frames a second', f1.fps > 24 && f1.slow < 42, `${f1.fps.toFixed(0)} fps, slowest 1% ${f1.slow.toFixed(0)} ms`)
+    check('start screen: at least 24 frames a second', f1.fps > 24 && f1.slow < 42, `${f1.fps.toFixed(0)} fps, slowest 1% ${f1.slow.toFixed(0)} ms`)
     await add(page, 'mp4.mp4', 'png.png', 'docx.docx')
     await page.locator('.button-pour').click()
     const f2 = await frames(3000)
@@ -191,9 +215,8 @@ const suites = {
     const page = await open()
     check('page is isolated, so video uses every core', await page.evaluate(() => crossOriginIsolated))
     await add(page, 'jpg.jpg', 'png.png', 'docx.docx')
-    await page.getByRole('button', { name: 'Convert all to' }).click()
-    await page.locator('.menu input').fill('pdf')
-    await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+    check('every format they share is offered', (await page.locator('.tile').allTextContents()).some((t) => /PNG/.test(t)))
+    await page.locator('.tile', { hasText: 'PDF' }).click()
     check('one choice sets every file', (await page.locator('.capsule-to').allTextContents()).every((t) => /PDF/.test(t)), await page.locator('.capsule-to').allTextContents())
     await page.locator('.join .switch').check()
     await convertAll(page)
@@ -204,6 +227,8 @@ const suites = {
 
     await page.reload(); await page.waitForSelector('h1')
     await add(page, 'jpg.jpg', 'png.png', 'mp4.mp4', 'xlsx.xlsx', 'mp3.mp3', 'zip.zip', 'ttf.ttf')
+    check('files with nothing in common say so', await page.getByText('can’t share one format').isVisible() && await page.locator('.tile').count() === 0)
+    await pick(page, 'webm', 2)
     await convertAll(page)
     const states = await page.locator('.job').evaluateAll((l) => l.map((e) => e.dataset.status))
     check('one file of each kind converts together', states.every((s) => s === 'done'), states)
@@ -221,7 +246,7 @@ const suites = {
   async edits() {
     const page = await open()
     await add(page, 'png.png', 'jpg.jpg')
-    for (const i of [0, 1]) { await page.locator('.capsule-to').nth(i).click(); await page.locator('.menu input').fill('webp'); await page.keyboard.press('Enter'); await page.waitForTimeout(300) }
+    await pick(page, 'webp', 0); await pick(page, 'webp', 1)
     await page.getByRole('button', { name: /Settings for png/ }).click()
     await page.waitForSelector('.compare img')
     const slider = page.locator('.sheet .row-range input').first()
@@ -240,7 +265,7 @@ const suites = {
     // A locked ZIP opens with its password and nothing else.
     await page.reload(); await page.waitForSelector('h1')
     await add(page, 'zip.zip')
-    await page.locator('.capsule-to').click(); await page.locator('.menu input').fill('zip'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+    await pick(page, 'zip')
     await page.getByRole('button', { name: /Settings for zip/ }).click()
     await page.getByLabel(/Lock with password/).fill('test-only'); await page.keyboard.press('Escape'); await page.waitForTimeout(400)
     await convertAll(page)

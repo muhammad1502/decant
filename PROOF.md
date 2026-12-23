@@ -1,6 +1,6 @@
 # Was 100x reached?
 
-**Only for conversions.** Decant passes 241x as many conversions as plainframe offers. Formats and settings grew far less than 100x, and "100x more premium" is an opinion that no test can prove.
+**Only for conversions.** Decant passes 240x as many conversions as plainframe offers. Formats and settings grew far less than 100x, and "100x more premium" is an opinion that no test can prove.
 
 The baseline is [plainframe](https://github.com/muhammad1502/plainframe), an earlier project with a different main job: it removes metadata and only converts between picture formats along the way. A comparison with a dedicated converter would give much smaller numbers.
 
@@ -10,7 +10,7 @@ This page is written by `test/proof.mjs` from saved test results. To check it, r
 
 | | plainframe | Decant | Ratio | 100x? |
 |---|---|---|---|---|
-| Conversions that passed a test | 36 | 8,678 | 241x | Yes |
+| Conversions that passed a test | 36 | 8,671 | 240x | Yes |
 | Formats it can open | 9 | 172 | 19x | **No** |
 | Formats it can save | 4 | 166 | 41x | **No** |
 | Different settings | 12 | 113 | 9.4x | **No** |
@@ -21,42 +21,42 @@ The conversion count multiplies formats by formats, so it grows much faster than
 ## Conversions
 
 - Offered: 9,557
-- Run in Chrome with a real file: 8,678
-- Passed: 8,678
+- Run in Chrome with a real file: 8,671
+- Passed: 8,671
 - Failed: 0
-- Never run: 879. 799 of them start from a format with no sample file: HEIC, GIMP, Adobe DNG, Canon CR2, Canon CR3, Nikon NEF, Sony ARW, Fujifilm RAF, Olympus ORF, Panasonic RW2, Pentax PEF, Samsung SRW, DICOM scan, Apple Numbers, AMR voice, RAR, ISO disc image. The other 80 take subtitles out of a video; only MKV had a sample with subtitles in it.
+- Never run: 886. 806 of them start from a format with no sample file: HEIC, GIMP, Adobe DNG, Canon CR2, Canon CR3, Nikon NEF, Sony ARW, Fujifilm RAF, Olympus ORF, Panasonic RW2, Pentax PEF, Samsung SRW, DICOM scan, Apple Numbers, AMR voice, RAR, ISO disc image, Windows cabinet. The other 80 take subtitles out of a video; only MKV had a sample with subtitles in it.
 
 Passing means the file was made, is not empty, and starts with the right signature for its format. Text formats must also still contain words from the original. It does not mean every result was compared by eye, and the samples are small and simple. A complicated Word document or spreadsheet will lose some of its layout.
 
-155 formats were read. Many of those samples were written by Decant itself, so files from other programs may contain things these tests never met.
+154 formats were read. Many of those samples were written by Decant itself, so files from other programs may contain things these tests never met.
 
 ## Settings
 
 - Different settings: 113. One conversion shows between 0 and 31 of them.
 - Tested: 112 different settings, in 850 places across 61 conversions, with 1,620 values tried
 - Errors: 0
-- Shown to change the result in at least one conversion: 111 of 112
-- Tested here with no visible change: openWith. (`openWith` is the password for a locked archive. The interface tests cover it.)
+- Shown to change the result in at least one conversion: 110 of 112
+- Tested here with no visible change: keepProfile, openWith. (`openWith` is the password for a locked archive. The interface tests cover it.)
 - Not tested: track
 
 ## Interface
 
-- Checks passed: 154 of 154, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all ten transitions, downloads, errors, stopping, and working offline.
-- Accessibility: axe reported 0 pages with problems out of 8. No screen reader user has tried it.
-- Frames: hero 240 fps, converting 233 fps. Measured on one fast desktop, so a phone will be lower.
+- Checks passed: 211 of 211, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, and working offline.
+- Accessibility: axe reported 0 pages with problems out of 12. No screen reader user has tried it.
+- Frames: hero 60 fps, converting 47 fps. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: none
 
 ## Speed
 
-First page: 442 KB before compression, drawn after 580 ms from a local server.
+First page: 404 KB before compression, drawn after 153 ms from a local server.
 
 | Conversion | First time | After that |
 |---|---|---|
-| 12 megapixel JPEG to PNG | 2.1 s | 1.6 s |
-| One-page Markdown to PDF | 2.4 s | 0.1 s |
-| Word to PDF | 0.9 s | 0.1 s |
-| 3 second MP4 to WebM | 1.1 s | 0.1 s |
-| 3 second MP3 to M4A | 0.3 s | 0.1 s |
+| 12 megapixel JPEG to PNG | 0.5 s | 0.3 s |
+| One-page Markdown to PDF | 1.4 s | 0.1 s |
+| Word to PDF | 0.5 s | 0.1 s |
+| 3 second MP4 to WebM | 0.6 s | 0.1 s |
+| 3 second MP3 to M4A | 0.1 s | 0.0 s |
 
 These were not compared with another app. On a real connection the first use also downloads the converter, which is 16 to 91 MB before compression.
 

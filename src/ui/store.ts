@@ -20,10 +20,10 @@ export interface Job {
   error: string
 }
 
-interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; toast: string; toastKey: number }
+interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; toast: string; toastKey: number; undo: (() => void) | null }
 
 const read = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? '') as T } catch { return fallback } }
-let state: State = { jobs: [], favourites: read('favourites', []), join: false, joined: null, toast: '', toastKey: 0 }
+let state: State = { jobs: [], favourites: read('favourites', []), join: false, joined: null, toast: '', toastKey: 0, undo: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()) }
 export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
@@ -33,10 +33,10 @@ const patch = (id: string, change: Partial<Job>) => set({ jobs: state.jobs.map((
 const fresh = { status: 'ready' as const, stage: '', progress: 0, outputs: [], notes: [], error: '' }
 
 let toastTimer = 0
-export function toast(text: string) {
+export function toast(text: string, undo: (() => void) | null = null) {
   clearTimeout(toastTimer)
-  set({ toast: text, toastKey: state.toastKey + 1 })
-  toastTimer = window.setTimeout(() => set({ toast: '' }), Math.max(4000, text.length * 70))
+  set({ toast: text, toastKey: state.toastKey + 1, undo })
+  toastTimer = window.setTimeout(() => set({ toast: '', undo: null }), Math.max(undo ? 8000 : 4000, text.length * 70))
 }
 
 const OLD_OFFICE: Record<string, string> = { doc: 'Word 97 to 2004 files (.doc) can’t be read. Save it as .docx first.', ppt: 'PowerPoint 97 to 2004 files (.ppt) can’t be read. Save it as .pptx first.', pages: 'Apple Pages files can’t be read. Export it as Word or PDF first.', key: 'Keynote files can’t be read. Export it as PowerPoint or PDF first.' }
@@ -65,8 +65,20 @@ export function addFiles(files: Iterable<File>, wanted?: string) {
 const canReach = (from: Format, to: string) => canConvert(from, format(to))
 const preferred = (from: Format) => state.favourites.find((id) => id !== from.id && format(id) && format(id).family === from.family && canReach(from, id)) ?? defaultTarget(from)
 
-export function removeJob(id: string) { running.get(id)?.abort(new Error('Removed')); set({ jobs: state.jobs.filter((j) => j.id !== id), joined: null }) }
-export function clearJobs() { running.forEach((c) => c.abort(new Error('Removed'))); set({ jobs: [], joined: null, join: false }) }
+/** Takes files off the list, and offers them back for a few seconds. */
+function drop(ids: string[], said: string) {
+  const before = state.jobs, { join, joined } = state
+  ids.forEach((id) => running.get(id)?.abort(new Error('Removed')))
+  set({ jobs: before.filter((j) => !ids.includes(j.id)), joined: null, join: join && ids.length < before.length })
+  toast(said, () => {
+    const now = state.jobs
+    const back = before.map((b) => now.find((j) => j.id === b.id) ?? (b.status === 'working' ? { ...b, ...fresh } : b))
+    const added = now.filter((j) => !before.some((b) => b.id === j.id))
+    set({ jobs: [...back, ...added], join, joined: added.length || back.some((j) => j.status !== 'done') ? null : joined, toast: '', undo: null })
+  })
+}
+export const removeJob = (id: string) => drop([id], `Removed “${state.jobs.find((j) => j.id === id)?.file.name}”.`)
+export const clearJobs = () => drop(state.jobs.map((j) => j.id), state.jobs.length === 1 ? 'Cleared 1 file.' : `Cleared ${state.jobs.length} files.`)
 export function moveJob(id: string, to: number) {
   const jobs = state.jobs.filter((j) => j.id !== id)
   jobs.splice(Math.max(0, Math.min(jobs.length, to)), 0, state.jobs.find((j) => j.id === id)!)

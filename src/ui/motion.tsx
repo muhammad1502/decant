@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { calm } from './liquid'
 
 const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -36,6 +36,9 @@ const ICONS = {
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="2.6" />,
+  arrow: <path d="M4 12h15M13 6l6 6-6 6" />,
+  lock: <><rect x="5" y="11" width="14" height="9.5" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3.4" />,
   retry: <path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5" />,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" /></>,
   convert: <path d="M4 9h13l-4-4M20 15H7l4 4" />,
@@ -79,22 +82,6 @@ export function Tabs<T extends string>({ items, value, onChange, label, role = '
           {...(tab ? { 'aria-selected': value === id } : { 'aria-checked': value === id })} onClick={() => onChange(id)} onKeyDown={(e) => go(e, i)}>{text}</button>
       ))}
     </div>
-  )
-}
-
-/** Fills while held and acts when full, so clearing everything takes intent. */
-export function HoldButton({ onDone, children, ...rest }: { onDone: () => void; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  const [holding, setHolding] = useState(false)
-  const timer = useRef(0)
-  const start = () => { if (timer.current) return; setHolding(true); timer.current = window.setTimeout(() => { stop(); onDone() }, 900) }
-  const stop = () => { clearTimeout(timer.current); timer.current = 0; setHolding(false) }
-  useEffect(() => stop, [])
-  return (
-    <button type="button" className="hold" data-holding={holding || undefined} onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-      onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start() } }} onKeyUp={stop} onBlur={stop}
-      onContextMenu={(e) => e.preventDefault()} {...rest}>
-      <span className="hold-fill" aria-hidden="true" /><span className="hold-text">{children}</span>
-    </button>
   )
 }
 
