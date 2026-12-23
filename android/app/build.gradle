@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' version '8.13.2' }
+
+// The signing key is never committed. Without it, the release build comes out unsigned.
+def key = new Properties()
+def keyFile = file(System.getenv('DECANT_KEY') ?: '../key.properties')
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
+android {
+    namespace 'io.github.muhammad1502.decant'
+    compileSdk 36
+    defaultConfig {
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    // The built website, bundled whole, so the app needs no server.
+    sourceSets.main.assets.srcDirs = ['../../dist']
+    if (key.storeFile) {
+        signingConfigs { release {
+            storeFile keyFile.toPath().resolveSibling(key.storeFile).toFile()
+            storePassword key.password
+            keyAlias key.alias
+            keyPassword key.password
+        } }
+        buildTypes.release.signingConfig signingConfigs.release
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild') {
+    doFirst { if (!file('../../dist/index.html').exists()) throw new GradleException('Run "npm run build" in the project root first.') }
+}

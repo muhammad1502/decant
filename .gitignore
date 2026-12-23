@@ -6,3 +6,9 @@ dist/
 test/out/
 public/pdfjs/
 public/libarchive/
+android/.gradle/
+android/build/
+android/app/build/
+android/key.properties
+android/*.jks
+android/local.properties

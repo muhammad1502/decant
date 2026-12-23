@@ -13,6 +13,12 @@ npm run dev
 
 `npm run build` writes a static site to `dist/`. Any static host works. `vercel.json` sets the headers that let video use every processor core; on hosts that can't set headers, the service worker adds them after the first visit.
 
+## Android
+
+Download the APK from [Releases](https://github.com/muhammad1502/decant/releases/latest). It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder. Documents need Android System WebView 137 or newer, which the Play Store keeps up to date.
+
+To build it, run `npm run build`, then `gradle assembleRelease` in `android/` with the Android SDK installed. Put your signing key's `storeFile`, `password` and `alias` in `android/key.properties`; without it the APK is unsigned.
+
 ## What it does
 
 - 190 formats. The list, and what each one can become, is on the page and in [`src/formats.ts`](src/formats.ts).

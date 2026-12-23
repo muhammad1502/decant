@@ -8,7 +8,7 @@ import { ActionBar, Queue } from './ui/queue'
 import { FormatsList } from './ui/formats-list'
 import { Sheet } from './ui/sheet'
 import { Icon, ThemeButton } from './ui/motion'
-import { useStore } from './ui/store'
+import { isAndroidApp, useStore } from './ui/store'
 
 const REPO = 'https://github.com/muhammad1502/decant'
 /** Read from the page, so the quote is the rule the browser is really following. */
@@ -45,8 +45,8 @@ function App() {
             <figcaption>This rule is written into the page. It tells your browser to refuse any connection to another server, so a file can’t leave even by mistake.</figcaption>
           </figure>
           <dl className="facts">
-            <div><dt>Offline</dt><dd>Each converter is saved the first time you use it. After that it works with no connection.</dd></div>
-            <div><dt>First use</dt><dd>Converters are full programs, so the first conversion of each kind downloads 16 to 91 MB.</dd></div>
+            <div><dt>Offline</dt><dd>{isAndroidApp ? 'Every converter is inside the app. It has no permission to use the internet.' : 'Each converter is saved the first time you use it. After that it works with no connection.'}</dd></div>
+            {!isAndroidApp && <div><dt>First use</dt><dd>Converters are full programs, so the first conversion of each kind downloads 16 to 91 MB.</dd></div>}
             <div><dt>Tracking</dt><dd>No accounts, cookies or analytics. Your theme and favorites are stored in this browser.</dd></div>
             <div><dt>Limits</dt><dd>Files up to about 2 GB. Long videos are slower here than in a desktop app.</dd></div>
           </dl>

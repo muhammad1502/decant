@@ -149,7 +149,31 @@ export function stopAll() {
   set({ jobs: state.jobs.map((j) => (j.status === 'working' ? { ...j, ...fresh } : j)) })
 }
 
+/** Set by the Android app, whose web view can't download. See android/app/src/main/java. */
+const android = (window as { DecantAndroid?: { create(name: string): string; write(file: string, base64: string): boolean; finish(file: string, good: boolean): boolean } }).DecantAndroid
+export const isAndroidApp = !!android
+
+async function saveOnAndroid(blob: Blob, name: string) {
+  const file = android!.create(name)
+  let good = !!file
+  const step = 3 << 20
+  try {
+    for (let at = 0; good && at < blob.size; at += step) {
+      const url = await new Promise<string>((ok, no) => {
+        const reader = new FileReader()
+        reader.onload = () => ok(reader.result as string)
+        reader.onerror = () => no(reader.error)
+        reader.readAsDataURL(blob.slice(at, at + step))
+      })
+      good = android!.write(file, url.slice(url.indexOf(',') + 1))
+    }
+  } catch { good = false }
+  if (file) good = android!.finish(file, good)
+  toast(good ? 'Saved to your Downloads folder.' : 'The file could not be saved. Your phone may be out of space.')
+}
+
 export function save(blob: Blob, name: string) {
+  if (android) { void saveOnAndroid(blob, name.split('/').pop()!); return }
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = name.split('/').pop()!
