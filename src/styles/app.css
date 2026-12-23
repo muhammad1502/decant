@@ -323,6 +323,11 @@ main:focus { outline: none; }
 .compare-tag-after { left: auto; right: 12px; }
 
 .rows { padding-top: 6px; animation: rise 0.35s var(--glide); }
+.picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; font-size: 14px; font-weight: 500; color: var(--text-2); }
+.picks .small-button { padding: 0 12px; color: var(--text); }
+.size-rows { margin-top: 16px; padding: 4px 18px; border-radius: 22px; background: var(--bg-alt); text-align: left; }
+.size-rows .row-label { font-weight: 600; }
+.size-rows .row-label small { font-weight: 500; }
 .fold { margin-top: 12px; }
 .fold[aria-expanded='true'] .icon { rotate: 180deg; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 6px 0; }

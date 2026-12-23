@@ -84,9 +84,15 @@ export function moveJob(id: string, to: number) {
   jobs.splice(Math.max(0, Math.min(jobs.length, to)), 0, state.jobs.find((j) => j.id === id)!)
   set({ jobs, joined: null })
 }
+/** Defaults for the new format, but a size already asked for stays asked for. */
+function settingsFor(j: Job, from: Format, to: Format): Settings {
+  const fresh = defaultsFor(from, to)
+  for (const c of groupsFor(from, to).flatMap((g) => g.controls)) if (['size', 'limitKB', 'shrink'].includes(c.key)) fresh[c.key] = j.settings[c.key]
+  return fresh
+}
 export function setTarget(id: string, to: string) {
   const j = state.jobs.find((x) => x.id === id)!
-  patch(id, { ...fresh, to: format(to), settings: defaultsFor(j.from, format(to)) })
+  patch(id, { ...fresh, to: format(to), settings: settingsFor(j, j.from, format(to)) })
   prepare(j.from, format(to))
   set({ joined: null })
 }
@@ -94,12 +100,16 @@ export function setReading(id: string, from: string) {
   const j = state.jobs.find((x) => x.id === id)!
   const f = format(from)
   const to = canConvert(f, j.to) ? j.to : format(defaultTarget(f))
-  patch(id, { ...fresh, from: f, to, settings: defaultsFor(f, to) })
+  patch(id, { ...fresh, from: f, to, settings: settingsFor(j, f, to) })
   prepare(f, to)
 }
 export function setAllTargets(to: string) {
-  set({ joined: null, jobs: state.jobs.map((j) => (canReach(j.from, to) && j.to.id !== to ? { ...j, ...fresh, to: format(to), settings: defaultsFor(j.from, format(to)) } : j)) })
+  set({ joined: null, jobs: state.jobs.map((j) => (canReach(j.from, to) && j.to.id !== to ? { ...j, ...fresh, to: format(to), settings: settingsFor(j, j.from, format(to)) } : j)) })
   prepareAll(state.jobs)
+}
+/** Changes one setting on every file that has it. */
+export function setEverywhere(key: string, value: unknown) {
+  set({ joined: null, jobs: state.jobs.map((j) => (groupsFor(j.from, j.to).some((g) => g.controls.some((c) => c.key === key)) ? { ...j, ...fresh, settings: { ...j.settings, [key]: value } } : j)) })
 }
 export function setSettings(id: string, settings: Settings) { patch(id, { ...fresh, settings }); set({ joined: null }) }
 /** Copies settings to every file going to the same format. Returns how many changed. */
@@ -156,9 +166,12 @@ export async function convertAll() {
   if (state.join && pdfs.length > 1 && pdfs.length === state.jobs.length) {
     try {
       const { joinPdfs } = await import('../engines/pdf')
-      const bytes = await joinPdfs(await Promise.all(pdfs.map(async (j) => new Uint8Array(await j.outputs[0].blob.arrayBuffer()))))
+      const whole = await joinPdfs(await Promise.all(pdfs.map(async (j) => new Uint8Array(await j.outputs[0].blob.arrayBuffer()))))
+      // An exact limit is for the file that comes out, and here that is the joined one.
+      const lead = pdfs[0].settings
+      const bytes = lead.size === 'limit' ? await (await import('../engines/pdf-shrink')).shrinkPdf(whole, lead, () => {}, new AbortController().signal) : whole
       set({ joined: { name: 'Joined.pdf', blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), format: format('pdf') } })
-    } catch { toast('The PDFs could not be joined. Files locked with a password can’t be combined.') }
+    } catch (e) { toast(e instanceof Error && e.message.startsWith('This PDF can’t get under') ? `Joined file: ${e.message}` : 'The PDFs could not be joined. Files locked with a password can’t be combined.') }
   }
 }
 export const convertOne = (id: string) => runJob(id)

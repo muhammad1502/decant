@@ -5,6 +5,7 @@ import {
 } from '@imagemagick/magick-wasm'
 import wasmUrl from '@imagemagick/magick-wasm/magick.wasm?url'
 import { engineBytes, type Stage } from './fetch'
+import { sizeText } from './size-text'
 import type { Settings } from '../settings'
 
 let ready: Promise<void> | undefined
@@ -12,6 +13,7 @@ export const load = (stage: Stage) => (ready ??= engineBytes(wasmUrl, 'image', 1
 
 const NO_ALPHA = new Set(['JPEG', 'BMP', 'PPM', 'PGM', 'PBM', 'PNM', 'PFM', 'PCX', 'DCX', 'EPS', 'PS', 'HDR', 'CIN', 'WBMP', 'FITS', 'JNG', 'SUN', 'PALM', 'OTB', 'MTV', 'XBM'])
 const LOSSY = new Set(['JPEG', 'WEBP', 'AVIF', 'JXL', 'JP2', 'J2K', 'JNG'])
+const PALETTE = new Set(['PNG', 'GIF', 'BMP', 'TIFF', 'PCX', 'XPM'])
 const FRAMES = new Set(['GIF', 'WEBP', 'MNG', 'MIFF'])
 const FILTERS: Record<string, FilterType> = { lanczos: FilterType.Lanczos, mitchell: FilterType.Mitchell, point: FilterType.Point }
 const ASPECTS: Record<string, number> = { '1:1': 1, '4:3': 4 / 3, '3:2': 3 / 2, '16:9': 16 / 9, '9:16': 9 / 16, '4:5': 4 / 5, '3:4': 3 / 4 }
@@ -92,7 +94,7 @@ function finish(img: IMagickImage, out: string, s: Settings) {
       if (sizes.length) img.settings.setDefine('icon:auto-resize', sizes.join(','))
     }
   }
-  if (Number(s.colors) && ['PNG', 'GIF', 'BMP', 'TIFF', 'PCX', 'XPM'].includes(out)) {
+  if (Number(s.colors) && PALETTE.has(out)) {
     const q = new QuantizeSettings()
     q.colors = Number(s.colors)
     q.ditherMethod = s.dither ? DitherMethod.FloydSteinberg : DitherMethod.No
@@ -151,9 +153,9 @@ export async function convertImage(job: ImageJob, stage: Stage): Promise<Uint8Ar
     const work = keepAll ? [...frames] : [frames[picked]]
     for (const img of work) { shape(img, s); tone(img, s) }
 
-    const encode = (quality: number) => {
+    const encode = (quality: number, colors = Number(s.colors)) => {
       for (const img of work) {
-        finish(img, to, { ...s, quality })
+        finish(img, to, { ...s, quality, colors, lossless: s.lossless && s.size === 'quality' })
         // Some files carry a grey profile on a color picture, which writers refuse.
         const profile = img.getColorProfile()
         if (profile && profile.colorSpace !== (img.colorSpace === ColorSpace.Gray ? ColorSpace.Gray : img.colorSpace === ColorSpace.CMYK ? ColorSpace.CMYK : ColorSpace.sRGB)) img.removeProfile('icc')
@@ -168,16 +170,44 @@ export async function convertImage(job: ImageJob, stage: Stage): Promise<Uint8Ar
       return keepAll ? frames.write(to as MagickFormat, copy) : work[0].write(to as MagickFormat, copy)
     }
 
-    if (s.targetKB && LOSSY.has(to) && !s.lossless) {
-      let low = 5, high = 95, best: Uint8Array | undefined, smallest = Infinity
-      while (low <= high) {
-        const mid = (low + high) >> 1
-        const out = encode(mid)
-        smallest = Math.min(smallest, out.length)
-        if (out.length <= s.targetKB * 1024) { best = out; low = mid + 1 } else high = mid - 1
+    const scale = (by: number) => { for (const img of work) { img.resize(Math.max(1, Math.round(img.width * by)), Math.max(1, Math.round(img.height * by)), FilterType.Lanczos); img.resetPage() } }
+    const longest = Math.max(...work.map((i) => i.width), ...work.map((i) => i.height))
+    if (s.size === 'small' || s.size === 'tiny') {
+      const side = s.size === 'small' ? 2560 : 1280
+      if (longest > side) scale(side / longest)
+      return encode(s.size === 'small' ? 65 : 45, s.size === 'small' ? 256 : 64)
+    }
+    if (s.size === 'limit') {
+      stage('Finding the best quality that fits')
+      const limit = s.limitKB * 1000
+      let smallest = Infinity
+      const fits = (out: Uint8Array) => { smallest = Math.min(smallest, out.length); return out.length <= limit }
+      /** The best version at the size the picture is now, if there is one. */
+      const best = (): Uint8Array | undefined => {
+        if (!LOSSY.has(to)) {
+          // Fewer colors can't be undone, so the full picture is tried first.
+          for (const colors of PALETTE.has(to) ? [Number(s.colors) || 0, 256] : [0]) { const out = encode(s.quality, colors); if (fits(out)) return out }
+          return undefined
+        }
+        // Below this, a smaller picture looks better than a blurry one.
+        let low = s.shrink ? 35 : 1, high = 95
+        // If the lowest quality is too large there is nothing to search, and each try on a large picture takes a while.
+        let good: Uint8Array | undefined = encode(low++)
+        if (!fits(good)) return undefined
+        for (let i = 0; i < 5 && low <= high; i++) {
+          const mid = (low + high) >> 1, out = encode(mid)
+          if (fits(out)) { good = out; low = mid + 1 } else high = mid - 1
+        }
+        return good
       }
-      if (!best) throw new Error(`This picture can't get under ${s.targetKB} KB at its current size. The smallest it reached was ${Math.ceil(smallest / 1024)} KB, so resize it as well.`)
-      return best
+      let out = best()
+      for (let tries = 0; !out && s.shrink && tries < 12 && Math.max(work[0].width, work[0].height) > 16; tries++) {
+        scale(Math.max(0.25, Math.min(0.9, Math.sqrt(limit / smallest) * 0.97)))
+        smallest = Infinity
+        out = best()
+      }
+      if (!out) throw new Error(`This picture can’t get under ${sizeText((s.asked ?? s.limitKB) * 1000)}. The smallest it reached was ${sizeText(smallest)}. ${s.shrink ? 'Allow a larger file.' : 'Turn on “May make the picture smaller”, or allow a larger file.'}`)
+      return out
     }
     return encode(s.quality)
   })

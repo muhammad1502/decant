@@ -2,6 +2,7 @@ import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { PDFDocument, degrees } from '@cantoo/pdf-lib'
 import { pageList } from './pages'
+import { shrinkPdf } from './pdf-shrink'
 import type { Settings } from '../settings'
 import type { Stage } from './fetch'
 
@@ -105,7 +106,7 @@ export async function pdfToHtml(bytes: Uint8Array, s: Settings, stage: Stage, si
   return html.join('\n').replace(/<\/ul>\n<ul>/g, '\n')
 }
 
-export async function editPdf(bytes: Uint8Array, s: Settings): Promise<Uint8Array> {
+export async function editPdf(bytes: Uint8Array, s: Settings, stage: Stage, signal: AbortSignal): Promise<Uint8Array> {
   let src: PDFDocument
   try { src = await PDFDocument.load(bytes, { updateMetadata: false }) } catch (e) {
     throw new Error(/encrypt/i.test(String(e)) ? 'This PDF is locked with a password. Unlock it first, then add it again.' : 'This PDF could not be opened. It may be damaged.')
@@ -121,8 +122,11 @@ export async function editPdf(bytes: Uint8Array, s: Settings): Promise<Uint8Arra
     if (title) out.setTitle(title)
     if (author) out.setAuthor(author)
   }
-  if (s.password) out.encrypt({ userPassword: s.password, ownerPassword: s.password })
-  return out.save()
+  if (!s.password) return shrinkPdf(await out.save(), s, stage, signal)
+  // Locking adds a little to every part, so the limit leaves room for it.
+  const locked = s.size === 'quality' ? out : await PDFDocument.load(await shrinkPdf(await out.save(), { ...s, limitKB: s.limitKB * 0.95 - 2, asked: s.limitKB }, stage, signal), { updateMetadata: false })
+  locked.encrypt({ userPassword: s.password, ownerPassword: s.password })
+  return locked.save()
 }
 
 const PAPER: Record<string, [number, number]> = { a4: [595.28, 841.89], 'us-letter': [612, 792], 'us-legal': [612, 1008], a3: [841.89, 1190.55], a5: [419.53, 595.28], 'iso-b5': [498.9, 708.66] }

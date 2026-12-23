@@ -19,7 +19,27 @@ function TimeField({ id, value, onChange, playhead }: { id: string; value: numbe
   )
 }
 
-export function Field({ control: c, value, onChange, playhead }: { control: Control; value: any; onChange: (v: unknown) => void; playhead?: () => number }) {
+/** A size in KB or MB, with quick picks measured against the file itself. */
+function SizeField({ id, label, value, onChange, original }: { id: string; label: React.ReactNode; value: number; onChange: (v: number) => void; original?: number }) {
+  const [mega, setMega] = useState(value >= 1000)
+  const [draft, setDraft] = useState<string | null>(null)
+  const each = mega ? 1000 : 1
+  const type = (text: string, unit = each) => { setDraft(text); const n = Number(text.replace(',', '.')); if (n > 0) onChange(Math.min(4e6, Math.max(1, n * unit))) }
+  const set = (kb: number) => { const v = Math.max(1, kb >= 1000 ? Math.round(kb / 100) * 100 : Math.round(kb)); setMega(v >= 1000); setDraft(null); onChange(v) }
+  const shown = draft ?? String(Math.round((value / each) * 1000) / 1000)
+  return (
+    <div className="row row-wrap row-size">
+      {label}
+      <span className="unit">
+        <input id={id} className="field number" inputMode="decimal" value={shown} onChange={(e) => type(e.target.value)} onBlur={() => setDraft(null)} />
+        <Tabs items={[['KB', 'KB'], ['MB', 'MB']]} value={mega ? 'MB' : 'KB'} label="Unit" onChange={(u) => { setMega(u === 'MB'); type(shown, u === 'MB' ? 1000 : 1); setDraft(null) }} />
+      </span>
+      {!!original && <div className="picks" role="group" aria-label="Part of the original size">{[75, 50, 25, 10].map((n) => <button key={n} type="button" className="small-button" onClick={() => set((original * n) / 1e5)}>{n}%</button>)}<span>of the original</span></div>}
+    </div>
+  )
+}
+
+export function Field({ control: c, value, onChange, playhead, original }: { control: Control; value: any; onChange: (v: unknown) => void; playhead?: () => number; original?: number }) {
   const id = useId()
   const label = <label htmlFor={id} className="row-label">{c.label}{c.help && <small id={`${id}-help`}>{c.help}</small>}</label>
   const about = c.help ? `${id}-help` : undefined
@@ -49,6 +69,7 @@ export function Field({ control: c, value, onChange, playhead }: { control: Cont
     </div>
   )
   if (c.type === 'color') return <div className="row">{label}<input id={id} type="color" value={value} onChange={(e) => onChange(e.target.value)} /></div>
+  if (c.type === 'size') return <SizeField id={id} label={label} value={value} onChange={onChange} original={original} />
   if (c.type === 'time') return <div className="row">{label}<TimeField id={id} value={value} onChange={onChange} playhead={playhead} /></div>
   if (c.type !== 'text' && c.type !== 'password') return null
   return <div className="row">{label}<input id={id} className="field" type={c.type} value={value} placeholder={c.placeholder} aria-describedby={about} autoComplete={c.type === 'password' ? 'new-password' : 'off'} onChange={(e) => onChange(e.target.value)} /></div>

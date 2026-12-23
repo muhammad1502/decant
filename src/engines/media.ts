@@ -6,6 +6,8 @@ import wasmMtUrl from '@ffmpeg/core-mt/wasm?url'
 import type { Format } from '../formats'
 import type { Settings } from '../settings'
 import { mediaArgs, outputLength, type Probe } from './media-args'
+import { sized, withSize } from './media-size'
+import { sizeText } from './size-text'
 import type { Stage } from './fetch'
 
 let engine: FFmpeg | undefined
@@ -44,7 +46,7 @@ async function probe(ff: FFmpeg, path: string): Promise<Probe> {
   return {
     duration: Number(info.format?.duration) || Number(video?.duration ?? audio?.duration) || 0,
     width: video?.width ?? 0, height: video?.height ?? 0, fps: fraction(video?.r_frame_rate),
-    hasVideo: !!video, hasAudio: !!audio, cover, sampleRate: Number(audio?.sample_rate) || 0, channels: audio?.channels ?? 0,
+    hasVideo: !!video, hasAudio: !!audio, cover, sampleRate: Number(audio?.sample_rate) || 0, channels: audio?.channels ?? 0, bitrate: (Number(info.format?.bit_rate) || 0) / 1000,
     subtitles: streams.filter((s) => s.codec_type === 'subtitle').length,
   }
 }
@@ -80,12 +82,29 @@ export function convertMedia(file: Blob, from: Format, to: Format, s: Settings, 
         return [{ suffix: '', bytes: await take(ff, out) }]
       }
       const p = await probe(ff, input)
-      const plan = mediaArgs(from, to, s, p)
+      const fit = to.engine !== 'subs' && sized(to, s)
+      const plan = mediaArgs(from, to, (fit && withSize(to, s, p, outputLength(s, p))) || s, p)
       length = to.engine === 'subs' ? p.duration : outputLength(s, p)
       stage('Converting', 0)
       const out = plan.many ? `out-%04d.${plan.ext}` : `out.${plan.ext}`
-      const code = await ff.exec(['-y', ...plan.input, '-i', input, ...plan.output, out])
-      if (code) throw new Error(explain(log))
+      const make = async (args = plan) => { if (await ff.exec(['-y', ...args.input, '-i', input, ...args.output, out])) throw new Error(explain(log)) }
+      if (fit && s.size === 'limit') {
+        // How well a film packs is only known once it is made, so a try that is too large sets the aim of the next.
+        const limit = s.limitKB * 1000
+        let part = 1, smallest = Infinity
+        for (let tries = 0; tries < 8; tries++) {
+          const next = withSize(to, s, p, length, part, tries)
+          if (!next) break
+          if (tries) stage('Making it smaller', 0)
+          await make(mediaArgs(from, to, next, p))
+          const made = await take(ff, out)
+          if (made.length <= limit) return [{ suffix: '', bytes: made }]
+          smallest = Math.min(smallest, made.length)
+          part *= Math.min(0.9, (limit / made.length) * 0.95)
+        }
+        throw new Error(`${sizeText(limit)} is too small for ${to.family === 'audio' ? 'a sound' : 'a clip'} this long.${Number.isFinite(smallest) ? ` The smallest it reached was ${sizeText(smallest)}.` : ''} Make it shorter, or allow a larger file.`)
+      }
+      await make()
       if (!plan.many) return [{ suffix: '', bytes: await take(ff, out) }]
       const names = (await ff.listDir('/')).filter((n) => !n.isDir && n.name.startsWith('out-')).map((n) => n.name).sort()
       const all = []

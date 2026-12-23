@@ -59,7 +59,9 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const media = from.engine === 'media' && from.family !== 'image'
-  const heavy = !done && (media || to.family === 'video' || from.engine === 'archive' || file.size > 40e6)
+  // Sound converts fast enough to measure while you choose.
+  const quick = to.family === 'audio' && file.size < 30e6
+  const heavy = !done && ((media && !quick) || to.family === 'video' || from.engine === 'archive' || file.size > 40e6)
   const source = useUrl(media && !done ? file : done && ['video', 'audio'].includes(to.family) ? done.outputs[0].blob : null)
   const [unplayable, setUnplayable] = useState(false)
 
@@ -74,7 +76,7 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
         const next = await look(file, from, r.outputs, r.notes, control.signal)
         if (!control.signal.aborted) { setView(next); setError(''); setBusy(false) }
       } catch (e) { if (!control.signal.aborted) { setError((e as Error).message); setBusy(false) } }
-    }, done ? 0 : 260)
+    }, done ? 0 : media ? 900 : 260)
     return () => { clearTimeout(timer); control.abort(new Error('Superseded')) }
   }, [file, from, to, settings, done])
 
@@ -101,7 +103,7 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
       </div>
       <p className="preview-size" aria-live="polite">
         <span>{from.label} <b>{bytes(file.size)}</b></span>
-        {size && !error ? <><span aria-hidden="true">→</span><span className="visually-hidden">to</span><span>{to.label} <b>{bytes(size)}</b></span><span className="preview-change" data-up={change > 0 || undefined}>{change === 0 ? 'Same size' : change < 0 ? `${-change}% smaller` : `${change > 999 ? 'Much' : `${change}%`} larger`}{count > 1 ? `, ${count} files` : ''}</span></> : null}
+        {size && !error ? <><span aria-hidden="true">→</span><span className="visually-hidden">to</span><span>{to.label} <b>{bytes(size)}</b></span><span className="preview-change" data-up={change > 0 || undefined}>{change === 0 ? 'Same size' : change < 0 ? `${-change}% smaller` : `${change > 999 ? 'Much' : `${change}%`} larger`}{count > 1 ? `, ${count} files` : ''}</span></> : settings.size === 'limit' && heavy ? <><span aria-hidden="true">→</span><span>{to.label} <b>under {bytes(settings.limitKB * 1000)}</b></span></> : null}
       </p>
       {(done?.notes ?? view?.notes ?? []).map((n) => <p key={n} className="preview-warn">{n}</p>)}
     </div>

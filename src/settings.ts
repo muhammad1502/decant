@@ -11,6 +11,8 @@ export type Control =
   | (Base & { type: 'text' | 'password'; def: string; placeholder?: string })
   | (Base & { type: 'color'; def: string })
   | (Base & { type: 'time'; def: number })
+  /** A file size, kept in KB. */
+  | (Base & { type: 'size'; def: number })
 export interface Group { title: string; controls: Control[] }
 
 const range = (key: string, label: string, def: number, min: number, max: number, more: Partial<Base> & { step?: number; unit?: string } = {}): Control => ({ type: 'range', key, label, def, min, max, ...more })
@@ -22,7 +24,20 @@ const words = (key: string, label: string, placeholder = '', more: Partial<Base>
 const time = (key: string, label: string, more: Partial<Base> = {}): Control => ({ type: 'time', key, label, def: 0, ...more })
 
 /** The settings most people come for. The rest wait behind "Show all". */
-export const MAIN = new Set(['quality', 'targetKB', 'targetMB', 'resize', 'percent', 'width', 'height', 'crop', 'paper', 'picturePaper', 'landscape', 'fontSize', 'pageNumbers', 'pages', 'renderDpi', 'start', 'end', 'at', 'mute', 'audioBitrate', 'sheet', 'sheetName', 'delimiter', 'indent'])
+export const MAIN = new Set(['size', 'limitKB', 'shrink', 'quality', 'resize', 'percent', 'width', 'height', 'crop', 'paper', 'picturePaper', 'landscape', 'fontSize', 'pageNumbers', 'pages', 'renderDpi', 'start', 'end', 'at', 'mute', 'audioBitrate', 'sheet', 'sheetName', 'delimiter', 'indent'])
+
+/** How big the finished file may be. "Small" and "Tiny" are ready-made; "Exact" is held to by trying again until it fits. */
+const sizeGroup = (more: Control[], shrinks: string, when?: When, help?: string): Group => ({
+  title: 'File size', controls: [
+    choice('size', 'File size', [['quality', 'Normal'], ['small', 'Small'], ['tiny', 'Tiny'], ['limit', 'Exact']], { when, help }),
+    { type: 'size', key: 'limitKB', label: 'Keep under', def: 1000, when: (s) => s.size === 'limit' && (!when || when(s)) },
+    ...(shrinks ? [toggle('shrink', shrinks, true, { help: 'Only if the limit can’t be met another way.', when: (s) => s.size === 'limit' && (!when || when(s)) })] : []),
+    ...more,
+  ],
+})
+const normal: When = (s) => s.size === 'quality'
+/** Formats that can get smaller by dropping colors, and so can meet a limit. */
+const SIZED_PICTURES = new Set(['png', 'gif', 'tiff', 'bmp'])
 
 const HAS_QUALITY = new Set(['jpg', 'webp', 'avif', 'jxl', 'jp2', 'j2k', 'jng'])
 const HAS_LOSSLESS = new Set(['webp', 'avif', 'jxl'])
@@ -38,11 +53,9 @@ function imageGroups(from: Format, to: Format): Group[] {
   // A drawn page or vector has no camera data left in it.
   const camera = !['pdf', 'svg', 'gif'].includes(from.id) && from.engine !== 'pdf'
   const output: Control[] = []
-  if (HAS_LOSSLESS.has(id)) output.push(toggle('lossless', 'Lossless', false, { help: 'Every pixel stays the same. Files are larger.' }))
-  if (HAS_QUALITY.has(id)) output.push(
-    range('quality', 'Quality', 82, 1, 100, { unit: '%', when: (s) => !s.lossless && !s.targetKB }),
-    num('targetKB', 'Keep under', 100000, { unit: 'KB', empty: 'No limit', help: 'Finds the best quality that fits.', when: (s) => !s.lossless }),
-  )
+  const amount: Control[] = []
+  if (HAS_LOSSLESS.has(id)) amount.push(toggle('lossless', 'Lossless', false, { help: 'Every pixel stays the same. Files are larger.', when: normal }))
+  if (HAS_QUALITY.has(id)) amount.push(range('quality', 'Quality', 82, 1, 100, { unit: '%', when: (s) => normal(s) && !s.lossless }))
   if (id === 'jpg') output.push(
     select('chroma', 'Color detail', [['420', 'Standard (4:2:0)'], ['422', 'High (4:2:2)'], ['444', 'Full (4:4:4)']], { help: 'Full keeps red text and fine color edges sharp.' }),
   )
@@ -58,6 +71,7 @@ function imageGroups(from: Format, to: Format): Group[] {
     num('frameNumber', 'Number', 9999, { def: 1, min: 1, when: (s) => s.frames === 'one' || !RASTER_ANIMATED.has(to.id) }),
   )
   const groups: Group[] = []
+  if (HAS_QUALITY.has(id) || SIZED_PICTURES.has(id)) groups.push(sizeGroup(amount, 'May make the picture smaller'))
   if (output.length) groups.push({ title: 'Output', controls: output })
   if (from.id === 'svg') groups.push({ title: 'Drawing', controls: [num('svgWidth', 'Draw at width', 16000, { unit: 'px', empty: 'Own size', help: 'SVG has no fixed size, so it stays sharp at any width.' })] })
   groups.push(
@@ -167,9 +181,10 @@ const PICTURE_PAGE: Group = {
     select('picturePaper', 'Paper', [['fit', 'Match the picture'], ...PAPER]),
     toggle('landscape', 'Landscape', false, { when: (s) => s.picturePaper !== 'fit' }),
     range('pictureMargin', 'Margins', 0, 0, 60, { unit: 'mm' }),
-    range('quality', 'Picture quality', 88, 10, 100, { unit: '%' }),
   ],
 }
+const pictureQuality = range('quality', 'Picture quality', 88, 10, 100, { unit: '%', when: normal })
+const pdfSize = sizeGroup([], '', undefined, 'Packs the pictures inside. Words stay sharp.')
 
 function dataGroups(from: Format, to: Format): Group[] {
   const groups: Group[] = []
@@ -237,12 +252,13 @@ function mediaGroups(from: Format, to: Format): Group[] {
   if (to.family === 'video') {
     const [video, audio] = VIDEO_CODECS[to.id]
     const encodes: When = (s) => s.videoCodec !== 'copy'
+    // These three keep nearly everything on purpose, so they can't be held to a size.
+    const holds: When = (s) => !['copy', 'ffv1', 'prores', 'mjpeg'].includes(s.videoCodec)
     return [
+      sizeGroup([range('quality', 'Quality', 75, 1, 100, { unit: '%', when: (s) => encodes(s) && (normal(s) || !holds(s)) })], 'May lower the resolution', holds),
       {
         title: 'Video', controls: [
           select('videoCodec', 'Codec', [...named(video), ['copy', 'Keep original (instant)']], { help: 'Keeping the original changes only the container.' }),
-          range('quality', 'Quality', 75, 1, 100, { unit: '%', when: (s) => encodes(s) && !s.targetMB }),
-          num('targetMB', 'Keep under', 2000, { unit: 'MB', empty: 'No limit', when: encodes }),
           choice('pace', 'Encoding', [['fast', 'Fast'], ['balanced', 'Balanced'], ['small', 'Smallest']], { when: (s) => encodes(s) && ['h264', 'vp9', 'vp8'].includes(s.videoCodec) }),
         ],
       },
@@ -251,7 +267,7 @@ function mediaGroups(from: Format, to: Format): Group[] {
       {
         title: 'Sound', controls: [
           toggle('mute', 'Remove sound', false),
-          ...[select('audioCodec', 'Codec', [...named(audio), ['copy', 'Keep original']]), select('audioBitrate', 'Bitrate', BITRATES, { def: '160' }), ...sound()].map((c) => ({ ...c, when: (s: Settings) => !s.mute })),
+          ...[select('audioCodec', 'Codec', [...named(audio), ['copy', 'Keep original']]), select('audioBitrate', 'Bitrate', BITRATES, { def: '160' }), ...sound()].map((c) => ({ ...c, when: (s: Settings) => !s.mute && (c.key !== 'audioBitrate' || normal(s) || !holds(s)) })),
         ],
       },
       { title: 'Finish', controls: [range('fadeIn', 'Fade in', 0, 0, 10, { step: 0.5, unit: 's', when: encodes }), range('fadeOut', 'Fade out', 0, 0, 10, { step: 0.5, unit: 's', when: encodes }), toggle('stripMeta', 'Remove metadata', true, { help: 'Location, device and dates.' }), ...(['mp4', 'mov', 'm4v'].includes(to.id) ? [toggle('faststart', 'Start before it has loaded', true, { help: 'For video on web pages.' })] : [])] },
@@ -264,12 +280,12 @@ function mediaGroups(from: Format, to: Format): Group[] {
       { title: 'Picture', controls: picture.filter((c) => c.key !== 'fps') },
     ]
     return [
+      ...(to.id === 'apng' ? [] : [sizeGroup(to.id === 'webp' ? [range('quality', 'Quality', 75, 1, 100, { unit: '%', when: normal })] : [], '')]),
       {
         title: 'Animation', controls: [
           select('height', 'Height', [['0', 'Keep'], ['720', '720 px'], ['480', '480 px'], ['360', '360 px'], ['240', '240 px'], ['160', '160 px']], { def: '360' }),
           select('fps', 'Frame rate', [['0', 'Keep'], ['30', '30'], ['24', '24'], ['15', '15'], ['10', '10']], { def: '15' }),
           ...(to.id === 'gif' ? [select('colors', 'Colors', [['256', '256'], ['128', '128'], ['64', '64'], ['32', '32']]), select('ditherKind', 'Dither', [['sierra2_4a', 'Smooth'], ['bayer', 'Pattern (smaller)'], ['none', 'None']])] : []),
-          ...(to.id === 'webp' ? [range('quality', 'Quality', 75, 1, 100, { unit: '%' })] : []),
           toggle('loop', 'Loop forever', true),
           toggle('reverse', 'Play backwards', false),
         ],
@@ -280,11 +296,11 @@ function mediaGroups(from: Format, to: Format): Group[] {
   }
   const lossless = LOSSLESS_AUDIO.has(to.id)
   return [
+    ...(lossless ? [] : [sizeGroup([select('audioBitrate', 'Bitrate', BITRATES, { def: '192', when: normal })], '')]),
     {
       title: 'Audio', controls: [
-        ...(lossless ? [] : [select('audioBitrate', 'Bitrate', BITRATES, { def: '192' })]),
         ...(['wav', 'flac', 'aiff', 'alac', 'caf', 'w64', 'wv'].includes(to.id) ? [choice('bits', 'Bit depth', [['16', '16-bit'], ['24', '24-bit']])] : []),
-        select('sampleRate', 'Sample rate', [['0', 'Keep'], ...(to.id === 'opus' ? [] : [['44100', '44.1 kHz']] as [string, string][]), ['48000', '48 kHz'], ...(lossless && to.id !== 'voc' ? [['96000', '96 kHz']] as [string, string][] : [])]),
+        select('sampleRate', 'Sample rate', [['0', 'Keep'], ...(to.id === 'opus' ? [] : [['44100', '44.1 kHz']] as [string, string][]), ['48000', '48 kHz'], ...(lossless ? [['22050', '22 kHz (half the size)']] as [string, string][] : []), ...(lossless && to.id !== 'voc' ? [['96000', '96 kHz']] as [string, string][] : [])]),
         choice('channels', 'Channels', [['0', 'Keep'], ['1', 'Mono'], ['2', 'Stereo']]),
       ],
     },
@@ -298,19 +314,19 @@ export function groupsFor(from: Format, to: Format): Group[] {
   if (from.engine === 'media' && from.family !== 'image') return mediaGroups(from, to)
   if (from.family === 'image') {
     if (to.family === 'video' || to.id === 'apng') return mediaGroups(from, to).filter((g) => g.title !== 'Sound').map((g) => ({ ...g, controls: g.controls.filter((c) => c.key !== 'stripMeta') }))
-    if (to.id === 'pdf') return [{ ...PICTURE_PAGE, controls: PICTURE_PAGE.controls.filter((c) => c.key !== 'quality' || ['jpg', 'heic'].includes(from.id)) }, ...imageGroups(from, format('png')).filter((g) => g.title !== 'Output' && g.title !== 'File details')]
+    if (to.id === 'pdf') return [sizeGroup(['jpg', 'heic'].includes(from.id) ? [pictureQuality] : [], 'May make the picture smaller'), PICTURE_PAGE, ...imageGroups(from, format('png')).filter((g) => !['File size', 'Output', 'File details'].includes(g.title))]
     if (to.family === 'document') return [{ title: 'File details', controls: [words('title', 'Title', 'File name'), words('author', 'Author')] }]
     return imageGroups(from, to)
   }
   if (from.engine === 'pdf') {
-    if (to.id === 'pdf') return [PDF_FILE]
+    if (to.id === 'pdf') return [pdfSize, PDF_FILE]
     if (to.family === 'image') return [pdfToImage, ...imageGroups(from, to)]
     return [{ title: 'Reading', controls: [pageRange, toggle('joinLines', 'Join broken lines', true, { help: 'Rebuilds paragraphs from the lines on the page.' })] }, ...docGroups(to).map((g) => ({ ...g, controls: g.controls.filter((c) => c.key !== 'highlight') }))]
   }
   if (from.engine === 'doc') {
     if (to.family === 'data') return [{ title: 'Tables', controls: [choice('sheet', 'Tables', [['all', 'All'], ['first', 'First']])] }, ...dataGroups(from, to)]
-    if (to.family === 'image') return [...docGroups(to), pdfToImage, ...imageGroups(from, to).filter((g) => g.title === 'Output')]
-    return docGroups(to)
+    if (to.family === 'image') return [...docGroups(to), pdfToImage, ...imageGroups(from, to).filter((g) => g.title === 'Output' || g.title === 'File size')]
+    return to.id === 'pdf' ? [pdfSize, ...docGroups(to)] : docGroups(to)
   }
   if (from.engine === 'sheet' || from.engine === 'data') {
     if (to.family !== 'document') return dataGroups(from, to)
@@ -327,7 +343,7 @@ export function groupsFor(from: Format, to: Format): Group[] {
 const BASE: Settings = {
   quality: 82, effort: 6, colors: '0', dither: true, iconSizes: 'all', frames: 'all', frameNumber: 1, resize: 'none', percent: 50, width: 0, height: 0,
   noUpscale: true, filter: 'lanczos', crop: 'none', rotate: '0', autoOrient: true, brightness: 0, contrast: 0, saturation: 100, hue: 0, look: 'none', sharpen: 0, blur: 0,
-  background: '#ffffff', stripMeta: true, keepProfile: true, dpi: 0, targetKB: 0, chroma: '420',
+  background: '#ffffff', stripMeta: true, keepProfile: true, dpi: 0, size: 'quality', limitKB: 1000, shrink: true, chroma: '420',
   paper: 'a4', margin: 25, columns: '1', pageNumbers: true, font: 'serif', fontSize: 11, lineHeight: 1.2, linkColor: true, tocDepth: 3, shiftHeadings: '0', highlight: 'pygments', wrap: 'none', wrapWidth: 80,
   pages: '', renderDpi: 150, pdfRotate: '0', picturePaper: 'fit', pictureMargin: 0, joinLines: true,
   sheet: 'all', header: true, typed: true, delimiter: 'comma', inDelimiter: 'auto', skipBlank: true, fitColumns: true, indent: '2',

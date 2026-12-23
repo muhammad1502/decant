@@ -19,6 +19,7 @@ const settings = read('settings').flat().filter((x) => x.key !== '-')
 const works = new Set(settings.filter((x) => x.changed).map((x) => x.key)), seen = new Set(settings.map((x) => x.key))
 const values = settings.reduce((n, x) => n + (x.tried ?? 0), 0), errors = settings.reduce((n, x) => n + (x.errors?.length ?? 0), 0)
 const ui = read('ui').flat().filter((r) => !['frames', 'error wording'].includes(r.name))
+const sizes = read('size').flat()
 const frames = read('ui').flat().find((r) => r.name === 'frames')?.detail
 const speed = JSON.parse(readFileSync('test/out/speed.json'))
 const n = (v) => v.toLocaleString('en-US')
@@ -68,6 +69,13 @@ ${n(run.size ? [...run.values()].filter((r) => format(r.from).read).map((r) => r
 - Shown to change the result in at least one conversion: ${works.size} of ${seen.size}
 - Tested here with no visible change: ${[...seen].filter((k) => !works.has(k)).join(', ') || 'none'}. (\`openWith\` is the password for a locked archive. The interface tests cover it.)
 - Not tested: ${[...labels].filter((k) => !seen.has(k)).join(', ') || 'none'}
+
+## File size
+
+- Held to an exact limit: ${sizes.filter((x) => x.ok && / under /.test(x.name)).length} of ${sizes.filter((x) => / under /.test(x.name)).length} tries came out under it, from a 12 megapixel picture, a PDF of scans, a report with a picture, 8 seconds of 720p film and 30 seconds of sound.
+- "Small" was smaller than "Normal", and "Tiny" smaller again, in ${sizes.filter((x) => x.ok && /normal, small/.test(x.name)).length} of ${sizes.filter((x) => /normal, small/.test(x.name)).length} kinds of conversion.
+- A PDF of only words can't be made much smaller. When a limit can't be met, the app says so and names the smallest size it reached.
+- The samples were made by the test itself. Real photos and films pack differently.
 
 ## Interface
 

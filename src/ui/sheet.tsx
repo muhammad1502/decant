@@ -57,7 +57,7 @@ function Content({ job, close }: { job: Job; close: () => void }) {
   const main = controls.filter((c) => MAIN.has(c.key))
   // With only a few settings, or none worth putting first, there is nothing to fold away.
   const folds = controls.length > 5 && main.length > 0
-  const field = (c: Control) => <Field key={c.key} control={c} value={job.settings[c.key]} onChange={(v) => change(c.key, v)} playhead={!done && ['start', 'end', 'at'].includes(c.key) ? () => player.current?.currentTime ?? 0 : undefined} />
+  const field = (c: Control) => <Field key={c.key} control={c} value={job.settings[c.key]} onChange={(v) => change(c.key, v)} original={job.file.size} playhead={!done && ['start', 'end', 'at'].includes(c.key) ? () => player.current?.currentTime ?? 0 : undefined} />
 
   return (
     <>

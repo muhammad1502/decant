@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { FORMATS, popular, REASONS, targetsFor, type Format } from '../formats'
 import { groupsFor } from '../settings'
+import { Field, visible } from './controls'
 import { pictureOf } from './preview'
 import { FileIcon } from './file-icon'
 import { FormatMenu } from './menu'
 import { Icon, useMagnet } from './motion'
 import { calm, Liquid, type LiquidHandle } from './liquid'
-import { allOutputs, bytes, clearJobs, convertAll, convertOne, moveJob, removeJob, saveOutputs, setAllTargets, setJoin, setTarget, stopAll, useStore, type Job } from './store'
+import { allOutputs, bytes, clearJobs, convertAll, convertOne, moveJob, removeJob, saveOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
 
 /** The name people see on the file itself, or the full name where several formats share an ending. */
 const short = (f: Format) => {
@@ -120,9 +121,25 @@ function Picker({ jobs }: { jobs: Job[] }) {
       </button>}
     </div>
     <p className="stage-note" aria-live="polite">{chosen ? <><b>{chosen.label}.</b> {REASONS[chosen.id] ?? `A .${chosen.exts[0]} file.`}</> : 'Pick one for all of them, or choose next to each file.'}</p>
+    <SizeRows jobs={jobs} />
     {canJoin(jobs) && <JoinRow />}
     {open && <FormatMenu anchor={more.current!} formats={targets} popular={shown} value={chosen?.id} title="Convert to" onPick={setAllTargets} onClose={() => setOpen(false)} />}
   </>
+}
+
+/** The size of the result, for every file that has one to choose. */
+function SizeRows({ jobs }: { jobs: Job[] }) {
+  const having = jobs.filter((j) => groupsFor(j.from, j.to).some((g) => g.title === 'File size'))
+  const lead = having.find((j) => j.settings.size !== 'quality') ?? having[0]
+  if (!lead) return null
+  const group = groupsFor(lead.from, lead.to).find((g) => g.title === 'File size')!
+  return (
+    <div className="size-rows">
+      {group.controls.filter((c) => ['size', 'limitKB', 'shrink'].includes(c.key) && visible(c, lead.settings)).map((c) => (
+        <Field key={c.key} control={c.key === 'limitKB' && having.length > 1 ? { ...c, label: 'Keep each under' } : c} value={lead.settings[c.key]} onChange={(v) => setEverywhere(c.key, v)} original={jobs.length === 1 ? lead.file.size : undefined} />
+      ))}
+    </div>
+  )
 }
 
 function JoinRow() {

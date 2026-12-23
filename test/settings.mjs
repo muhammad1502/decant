@@ -36,7 +36,7 @@ for (const pair of PAIRS) {
       return parts.join('|')
     }
     const values = (c) => c.type === 'choice' || c.type === 'select' ? c.options.map((o) => o[0]).filter((v) => v !== c.def) : c.type === 'switch' ? [!c.def]
-      : c.type === 'range' ? [c.min, c.max].filter((v) => v !== c.def) : c.type === 'number' ? [Math.min(c.max, Math.max(c.min + 1, Math.round(c.def ? c.def / 2 : 40)))] : c.type === 'color' ? ['#ff0000'] : c.type === 'time' ? [0.5] : [{ pages: '1', lang: 'de', sheetName: 'Second' }[c.key] ?? 'Sample']
+      : c.type === 'range' ? [c.min, c.max].filter((v) => v !== c.def) : c.type === 'number' ? [Math.min(c.max, Math.max(c.min + 1, Math.round(c.def ? c.def / 2 : 40)))] : c.type === 'color' ? ['#ff0000'] : c.type === 'time' ? [0.5] : c.type === 'size' ? [5] : [{ pages: '1', lang: 'de', sheetName: 'Second' }[c.key] ?? 'Sample']
     const list = []
     let plain
     try { plain = await run(base) } catch (e) { return [{ key: '-', bad: 'defaults failed: ' + e.message }] }
@@ -51,7 +51,7 @@ for (const pair of PAIRS) {
       let before = plain
       if (s !== base) try { before = await run(s) } catch { before = '' }
       const all = values(c)
-      for (const v of all) { try { if ((await run({ ...s, [c.key]: v })) !== before) changed = true; ok++ } catch (e) { if (/can’t be kept inside/.test(e.message)) { ok++; continue } errors.push(`${v}: ${String(e.message).slice(0, 120)}`) } }
+      for (const v of all) { try { if ((await run({ ...s, [c.key]: v })) !== before) changed = true; ok++ } catch (e) { if (/can’t be kept inside|can’t get under|is too small for/.test(e.message)) { ok++; continue } errors.push(`${v}: ${String(e.message).slice(0, 120)}`) } }
       list.push({ key: c.key, label: c.label, tried: all.length, ok, changed, errors })
     }
     return list

@@ -100,14 +100,15 @@ export async function convert(file: File, from: Format, to: Format, s: Settings,
     if (to.family === 'image') return one(await image(picture, reader, to.writer))
 
     // JPEG keeps photos small inside a PDF; PNG keeps transparency.
-    const jpeg = to.id === 'pdf' && ['jpg', 'heic'].includes(from.id)
-    const plain = await image(picture, reader, jpeg ? 'JPEG' : 'PNG', { ...s, effort: 6 })
+    const jpeg = to.id === 'pdf' && (['jpg', 'heic'].includes(from.id) || s.size !== 'quality')
+    // The page around the picture takes up to 2 KB of its own.
+    const plain = await image(picture, reader, jpeg ? 'JPEG' : 'PNG', { ...s, effort: 6, limitKB: Math.max(1, s.limitKB - 2), asked: s.limitKB })
     if (to.id === 'pdf') return one(await (await import('./engines/pdf')).picturesToPdf([{ bytes: plain, jpeg }], s))
     return toDocument(new TextEncoder().encode('<p><img src="picture.png" alt=""></p>'), 'html', { 'picture.png': plain })
   }
   if (from.engine === 'pdf') {
     const pdf = await import('./engines/pdf')
-    if (to.id === 'pdf') { stage('Converting'); return one(await pdf.editPdf(await bytes(), s)) }
+    if (to.id === 'pdf') { stage('Converting'); return one(await pdf.editPdf(await bytes(), s, stage, signal)) }
     if (to.family === 'image') return pdfToImages(await bytes())
     return toDocument(new TextEncoder().encode(await pdf.pdfToHtml(await bytes(), s, stage, signal)), 'html')
   }
@@ -117,6 +118,10 @@ export async function convert(file: File, from: Format, to: Format, s: Settings,
       return done(await run('htmlToData', { html: text(page.bytes), to: to.id, settings: s }, stage, signal))
     }
     if (to.family === 'image') return pdfToImages((await doc(await bytes(), from.reader, 'pdf')).bytes)
+    if (to.id === 'pdf' && s.size !== 'quality') {
+      const made = await doc(await bytes(), from.reader, 'pdf')
+      return one(await (await import('./engines/pdf-shrink')).shrinkPdf(made.bytes, s, stage, signal))
+    }
     return toDocument(await bytes(), from.reader)
   }
   if (from.engine === 'sheet' || from.engine === 'data') {

@@ -13,7 +13,7 @@ This page is written by `test/proof.mjs` from saved test results. To check it, r
 | Conversions that passed a test | 36 | 8,671 | 240x | Yes |
 | Formats it can open | 9 | 172 | 19x | **No** |
 | Formats it can save | 4 | 166 | 41x | **No** |
-| Different settings | 12 | 113 | 9.4x | **No** |
+| Different settings | 12 | 114 | 9.5x | **No** |
 | Quality, polish and feel | | | Not measurable | **Not proven** |
 
 The conversion count multiplies formats by formats, so it grows much faster than the number of formats. 166 saved formats is the plainer measure of what was added.
@@ -32,18 +32,25 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 ## Settings
 
-- Different settings: 113. One conversion shows between 0 and 31 of them.
-- Tested: 112 different settings, in 850 places across 61 conversions, with 1,620 values tried
+- Different settings: 114. One conversion shows between 0 and 34 of them.
+- Tested: 113 different settings, in 915 places across 61 conversions, with 1,745 values tried
 - Errors: 0
-- Shown to change the result in at least one conversion: 110 of 112
+- Shown to change the result in at least one conversion: 111 of 113
 - Tested here with no visible change: keepProfile, openWith. (`openWith` is the password for a locked archive. The interface tests cover it.)
 - Not tested: track
 
+## File size
+
+- Held to an exact limit: 36 of 36 tries came out under it, from a 12 megapixel picture, a PDF of scans, a report with a picture, 8 seconds of 720p film and 30 seconds of sound.
+- "Small" was smaller than "Normal", and "Tiny" smaller again, in 21 of 21 kinds of conversion.
+- A PDF of only words can't be made much smaller. When a limit can't be met, the app says so and names the smallest size it reached.
+- The samples were made by the test itself. Real photos and films pack differently.
+
 ## Interface
 
-- Checks passed: 211 of 211, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, and working offline.
+- Checks passed: 215 of 215, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, and working offline.
 - Accessibility: axe reported 0 pages with problems out of 12. No screen reader user has tried it.
-- Frames: hero 60 fps, converting 47 fps. Measured on a 4-core cloud computer with no graphics card.
+- Frames: hero 60 fps, converting 59 fps. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: none
 
 ## Speed

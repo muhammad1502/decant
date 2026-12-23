@@ -1,7 +1,7 @@
 import type { Format } from '../formats'
 import type { Settings } from '../settings'
 
-export interface Probe { duration: number; width: number; height: number; fps: number; hasVideo: boolean; hasAudio: boolean; subtitles: number; sampleRate: number; channels: number; cover: boolean }
+export interface Probe { duration: number; width: number; height: number; fps: number; hasVideo: boolean; hasAudio: boolean; subtitles: number; sampleRate: number; channels: number; cover: boolean; bitrate: number }
 
 const VIDEO_ENCODERS: Record<string, string> = {
   h264: 'libx264', vp9: 'libvpx-vp9', vp8: 'libvpx', mpeg4: 'mpeg4', mpeg2: 'mpeg2video', mpeg1: 'mpeg1video', prores: 'prores_ks', mjpeg: 'mjpeg', ffv1: 'ffv1', wmv2: 'wmv2', wmv1: 'wmv1', flv1: 'flv', theora: 'libtheora',
@@ -36,6 +36,7 @@ function pictureFilters(s: Settings, height: number): string[] {
   if (s.rotate === '270') f.push('transpose=2')
   if (s.flipH) f.push('hflip')
   if (height) f.push(`scale=-2:${height}:flags=lanczos`)
+  if (s.most) f.push(`scale=-2:'min(ih,${s.most})':flags=lanczos`)
   if (s.speed && s.speed !== 1) f.push(`setpts=PTS/${s.speed}`)
   if (Number(s.fps)) f.push(`fps=${s.fps}`)
   return f
@@ -57,17 +58,14 @@ const fades = (name: string, s: Settings, length: number) => [
   ...(s.fadeOut && length ? [`${name}=t=out:st=${Math.max(0, length - s.fadeOut).toFixed(3)}:d=${s.fadeOut}`] : []),
 ]
 
-function videoQuality(encoder: string, s: Settings, length: number): string[] {
+function videoQuality(encoder: string, s: Settings): string[] {
   const q = s.quality / 100
   const pace = { fast: 0, balanced: 1, small: 2 }[s.pace as string] ?? 0
   const speed = encoder === 'libx264' ? ['-preset', ['ultrafast', 'veryfast', 'medium'][pace]]
     : encoder.startsWith('libvpx') ? ['-deadline', pace === 0 ? 'realtime' : 'good', '-cpu-used', String([8, 4, 2][pace]), ...(encoder === 'libvpx-vp9' ? ['-row-mt', '1'] : [])] : []
-  if (s.targetMB && length) {
-    const sound = s.mute ? 0 : Number(s.audioBitrate)
-    const kbps = Math.floor((s.targetMB * 8192 * 0.94) / length - sound)
-    if (kbps < 40) throw new Error(`${s.targetMB} MB is too small for a clip this long. Make it shorter, lower the resolution, or allow a larger file.`)
-    return ['-b:v', `${kbps}k`, '-maxrate', `${kbps}k`, '-bufsize', `${kbps}k`, ...speed]
-  }
+  // These two stop at the asked quality, so an easy film can come out well under its limit.
+  const cap = encoder === 'libx264' ? ['-crf', '20'] : encoder.startsWith('libvpx') ? ['-crf', '24'] : []
+  if (s.kbps) return [...cap, ...(encoder === 'libx264' ? [] : ['-b:v', `${s.kbps}k`]), '-maxrate', `${s.kbps}k`, '-bufsize', `${s.kbps}k`, ...speed]
   if (encoder === 'libx264') return ['-crf', String(Math.round(45 - 30 * q)), ...speed]
   if (encoder.startsWith('libvpx')) return ['-crf', String(Math.round(60 - 40 * q)), '-b:v', encoder === 'libvpx' ? '8M' : '0', ...speed]
   if (encoder === 'libtheora') return ['-q:v', String(Math.round(q * 10))]
@@ -163,7 +161,7 @@ export function mediaArgs(from: Format, to: Format, s: Settings, p: Probe): { in
   return {
     input, ext, many: false,
     output: [
-      '-map', '0:v:0', '-map', '0:a:0?', ...meta, '-c:v', copy ? 'copy' : encoder, ...(copy ? [] : [...videoQuality(encoder, s, length), '-vf', vf.join(',')]), ...rates, ...audio,
+      '-map', '0:v:0', '-map', '0:a:0?', ...meta, '-c:v', copy ? 'copy' : encoder, ...(copy ? [] : [...videoQuality(encoder, s), '-vf', vf.join(',')]), ...rates, ...audio,
       ...(s.faststart && ['mp4', 'mov', 'm4v'].includes(to.id) ? ['-movflags', '+faststart'] : []), '-f', to.writer,
     ],
   }

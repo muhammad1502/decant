@@ -262,6 +262,27 @@ const suites = {
     await page.keyboard.press('Escape'); await page.waitForTimeout(400)
     check('focus returns to the opener', /Settings for png/.test(await page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? '')))
 
+    // A size chosen on the main screen is the size that comes out.
+    await page.reload(); await page.waitForSelector('h1')
+    await page.setInputFiles('input[type=file]', files('rich-png.png', 'rich-jpg.jpg')); await page.waitForTimeout(300)
+    await page.locator('.tile', { hasText: 'PDF' }).click()
+    await page.locator('.size-rows').getByRole('radio', { name: 'Exact' }).click()
+    await page.locator('.size-rows').getByRole('radio', { name: 'KB' }).click()
+    await page.locator('.size-rows input.field').fill('4')
+    await convertAll(page)
+    const sizes = await page.locator('.job-meta').allTextContents()
+    check('every file meets the size chosen for all', sizes.length === 2 && sizes.every((t) => parseFloat(t) <= 4 && / KB|^\d+ B/.test(t)), sizes)
+    await page.reload(); await page.waitForSelector('h1')
+    await add(page, 'mp3.mp3')
+    check('no size choice where it would do nothing', await page.locator('.size-rows').count() === 0)
+    await page.locator('.tile', { hasText: 'M4A' }).click()
+    await page.locator('.size-rows').getByRole('radio', { name: 'Exact' }).click()
+    await page.locator('.size-rows').getByRole('button', { name: '50%' }).click()
+    check('quick picks measure against the original', Math.abs(Number(await page.locator('.size-rows input.field').inputValue()) - 12.9) < 0.6, await page.locator('.size-rows input.field').inputValue())
+
+    await page.locator('.tile', { hasText: 'OGG' }).click()
+    check('and the size survives a change of format', await page.locator('.size-rows input.field').isVisible() && await page.locator('.size-rows').getByRole('radio', { name: 'KB' }).isChecked())
+
     // A locked ZIP opens with its password and nothing else.
     await page.reload(); await page.waitForSelector('h1')
     await add(page, 'zip.zip')
@@ -296,9 +317,11 @@ const suites = {
 
     // Cancelling a long job frees the page.
     await page.reload(); await page.waitForSelector('h1')
-    await add(page, 'mp4.mp4')
-    await page.locator('.button-pour').click(); await page.waitForTimeout(150); await page.locator('.button-pour').click()
-    check('stop returns to ready', (await page.locator('.button-pour').getAttribute('data-phase')) === 'ready')
+    await add(page, 'rich-mp4.mp4')
+    await pick(page, 'webm')
+    // The sample can finish in a tenth of a second, so Stop is pressed from inside the page.
+    await page.evaluate(async () => { const b = document.querySelector('.button-pour'); b.click(); await new Promise((r) => setTimeout(r, 20)); b.click() }); await page.waitForTimeout(100)
+    { const phase = await page.locator('.button-pour').getAttribute('data-phase'); check('stop returns to ready', phase === 'ready', phase) }
     await convertAll(page)
     check('and it converts after a stop', await page.locator('.job[data-status=done]').count() === 1)
     check('no file or request left the device', !page.outside.length, page.outside.join(' '))
