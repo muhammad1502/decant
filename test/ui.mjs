@@ -224,13 +224,35 @@ const suites = {
     await page.keyboard.press('Escape'); await page.waitForTimeout(400)
     check('focus returns to the opener', /Settings for png/.test(await page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? '')))
 
+    // A locked ZIP opens with its password and nothing else.
+    await page.reload(); await page.waitForSelector('h1')
+    await add(page, 'zip.zip')
+    await page.locator('.capsule-to').click(); await page.locator('.menu input').fill('zip'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+    await page.getByRole('button', { name: /Settings for zip/ }).click()
+    await page.getByLabel(/Lock with password/).fill('test-only'); await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+    await convertAll(page)
+    const [locked] = await Promise.all([page.waitForEvent('download'), page.locator('.button-pour').click()])
+    await locked.saveAs('test/out/locked.zip')
+    check('locked ZIP hides its contents', !readFileSync('test/out/locked.zip').includes('Decant sample'))
+    const outcomes = []
+    for (const word of ['', 'wrong', 'test-only']) {
+      await page.reload(); await page.waitForSelector('h1')
+      await page.setInputFiles('input[type=file]', 'test/out/locked.zip'); await page.waitForTimeout(300)
+      await page.getByRole('button', { name: /Settings for locked/ }).click()
+      await page.getByLabel(/To open/).fill(word); await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+      await page.locator('.button-pour').click()
+      await page.waitForSelector('.job[data-status=done], .job[data-status=error]', { timeout: 15000 })
+      outcomes.push(await page.locator('.job').getAttribute('data-status'))
+    }
+    check('only the right password opens it', outcomes.join() === 'error,error,done', outcomes)
+
     writeFileSync('test/out/broken.png', 'not a picture'); writeFileSync('test/out/old.doc', 'x'); writeFileSync('test/out/empty.jpg', '')
     await page.reload(); await page.waitForSelector('h1')
     await page.setInputFiles('input[type=file]', ['test/out/broken.png', 'test/out/old.doc', 'test/out/empty.jpg']); await page.waitForTimeout(300)
     check('an unreadable format is refused in words', /old\.doc|\.docx/.test(await page.locator('.toast').textContent()), await page.locator('.toast').textContent())
     await page.locator('.button-pour').click(); await page.waitForTimeout(3500)
     const errors = await page.locator('.job-error').allTextContents()
-    check('broken files say so', errors.length === 2, errors)
+    check('broken files say so in plain words', errors.length === 2 && !errors.some((e) => / @ |undefined|\.c\//.test(e)), errors)
     results.push({ name: 'error wording', ok: true, detail: errors.join(' / ') })
     check('a retry is offered', /Try again/.test(await page.locator('.button-pour').textContent()))
 

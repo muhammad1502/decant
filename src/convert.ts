@@ -42,7 +42,11 @@ export async function convert(file: File, from: Format, to: Format, s: Settings,
   const bytes = async () => new Uint8Array(await file.arrayBuffer())
   const title = stem(file.name)
   const notes: string[] = []
-  const image = (b: Uint8Array, a: string, z: string, set = s) => run('image', { bytes: b, from: a, to: z, settings: set }, stage, signal)
+  const image = (b: Uint8Array, a: string, z: string, set = s) => run('image', { bytes: b, from: a, to: z, settings: set }, stage, signal).catch((e: Error) => {
+    // The engine names its own source files in its errors, which helps nobody.
+    if (!/ @ (error|fatal)\//.test(e.message)) throw e
+    throw new Error(/Header|Corrupt|InsufficientImageData|UnexpectedEndOfFile|NoDecodeDelegate/i.test(e.message) ? `This picture is damaged, or it isn’t really a ${from.label} file.` : `This picture could not be saved as ${to.label}. (${e.message.split(' ')[0]})`)
+  })
   const media = async (f: Blob, a: Format, z: Format, set = s) => (await import('./engines/media')).convertMedia(f, a, z, set, stage, signal)
   const done = (parts: Part[], media: Record<string, Uint8Array> = {}): Result => ({
     outputs: [

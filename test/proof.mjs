@@ -12,7 +12,9 @@ for (const [a, b] of pairs()) { const c = groupsFor(a, b).flatMap((g) => g.contr
 const run = new Map(read('parts').flatMap((p) => p.results).map((r) => [`${r.from}>${r.to}`, r]))
 const tested = offered.filter((k) => run.has(k)), passed = tested.filter((k) => run.get(k).ok), failed = tested.filter((k) => !run.get(k).ok)
 const untested = offered.filter((k) => !run.has(k))
-const silent = [...new Set(untested.map((k) => k.split('>')[0]))]
+const isSubs = (k) => format(k.split('>')[0]).family === 'video' && (format(k.split('>')[1]).engine === 'subs' || k.endsWith('>txt'))
+const subs = untested.filter(isSubs)
+const silent = [...new Set(untested.filter((k) => !isSubs(k)).map((k) => k.split('>')[0]))]
 const settings = read('settings').flat().filter((x) => x.key !== '-')
 const works = new Set(settings.filter((x) => x.changed).map((x) => x.key)), seen = new Set(settings.map((x) => x.key))
 const values = settings.reduce((n, x) => n + (x.tried ?? 0), 0), errors = settings.reduce((n, x) => n + (x.errors?.length ?? 0), 0)
@@ -52,7 +54,7 @@ The conversion count multiplies formats by formats, so it grows much faster than
 - Run in Chrome with a real file: ${n(tested.length)}
 - Passed: ${n(passed.length)}
 - Failed: ${n(failed.length)}${failed.length ? ` (${failed.slice(0, 30).join(', ')}${failed.length > 30 ? ', and more' : ''})` : ''}
-- Never run: ${n(untested.length)}, because there was no sample file for: ${silent.map((id) => format(id).label).join(', ') || 'none'}
+- Never run: ${n(untested.length)}. ${n(untested.length - subs.length)} of them start from a format with no sample file: ${silent.map((id) => format(id).label).join(', ') || 'none'}. The other ${subs.length} take subtitles out of a video; only MKV had a sample with subtitles in it.
 
 Passing means the file was made, is not empty, and starts with the right signature for its format. Text formats must also still contain words from the original. It does not mean every result was compared by eye, and the samples are small and simple. A complicated Word document or spreadsheet will lose some of its layout.
 
@@ -64,7 +66,7 @@ ${n(run.size ? [...run.values()].filter((r) => format(r.from).read).map((r) => r
 - Tested: ${seen.size} different settings, in ${n(settings.length)} places across ${new Set(settings.map((x) => x.pair)).size} conversions, with ${n(values)} values tried
 - Errors: ${errors}
 - Shown to change the result in at least one conversion: ${works.size} of ${seen.size}
-- Tested with no visible change: ${[...seen].filter((k) => !works.has(k)).join(', ') || 'none'}
+- Tested here with no visible change: ${[...seen].filter((k) => !works.has(k)).join(', ') || 'none'}. (\`openWith\` is the password for a locked archive. The interface tests cover it.)
 - Not tested: ${[...labels].filter((k) => !seen.has(k)).join(', ') || 'none'}
 
 ## Interface

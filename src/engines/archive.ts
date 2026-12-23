@@ -8,7 +8,7 @@ Archive.init({ workerUrl: new URL(import.meta.env.BASE_URL + 'libarchive/worker-
 
 /** libarchive.js accepts a password when it writes a ZIP and then ignores it, so locked ones are made here. */
 async function lockedZip(files: { file: File; pathname: string }[], password: string) {
-  const { BlobReader, Uint8ArrayWriter, ZipWriter, configure } = await import('@zip.js/zip.js')
+  const { BlobReader, Uint8ArrayWriter, ZipWriter, configure } = await import('@zip.js/zip.js/lib/zip-core-native.js')
   configure({ useWebWorkers: false })
   const zip = new ZipWriter(new Uint8ArrayWriter(), { password, encryptionStrength: 3 })
   for (const f of files) await zip.add(f.pathname, new BlobReader(f.file))

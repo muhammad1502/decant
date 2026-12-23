@@ -20,13 +20,15 @@ const run = async (files, label) => {
   await page.reload(); await page.waitForSelector('h1')
   const times = []
   for (let i = 0; i < 3; i++) {
+    await page.locator('input[type=file]').evaluate((e) => { e.value = '' })
     await page.setInputFiles('input[type=file]', files); await page.waitForTimeout(1500)
     const t = await page.evaluate(async () => { const t = performance.now(); document.querySelector('.button-pour').click(); await new Promise((ok) => { const f = () => (document.querySelector('.button-pour').dataset.phase === 'done' ? ok() : requestAnimationFrame(f)); f() }); return performance.now() - t })
+    if (t < 5) throw new Error(label + ' did not run')
     times.push(Math.round(t))
   }
   return { label, first: times[0], next: Math.min(...times.slice(1)) }
 }
-const rows = [await run({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo }, '12 megapixel JPEG to PNG'), await run('test/out/fixtures/rich-md.md', 'One-page Markdown to its default format'), await run('test/out/fixtures/docx.docx', 'Word to PDF'), await run('test/out/fixtures/rich-mp4.mp4', '3 second MP4 to WebM'), await run('test/out/fixtures/rich-mp3.mp3', '3 second MP3 to M4A')]
+const rows = [await run({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo }, '12 megapixel JPEG to PNG'), await run('test/out/fixtures/rich-md.md', 'One-page Markdown to PDF'), await run('test/out/fixtures/docx.docx', 'Word to PDF'), await run('test/out/fixtures/rich-mp4.mp4', '3 second MP4 to WebM'), await run('test/out/fixtures/rich-mp3.mp3', '3 second MP3 to M4A')]
 mkdirSync('test/out', { recursive: true })
 writeFileSync('test/out/speed.json', JSON.stringify({ paint: Math.round(paint), load, rows }))
 console.log({ paint, load }, rows)
