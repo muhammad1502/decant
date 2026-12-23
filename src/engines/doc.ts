@@ -29,7 +29,7 @@ const loadTypst = (stage: Stage) =>
     const fonts = [serif, serifI, serifB, sans, sansI, sansB, inter, interI, interB, mono, math, arabic]
     const [wasm, ...faces] = await Promise.all([
       engineBytes(typstUrl, 'PDF', 28325178, stage),
-      ...fonts.map((u) => engineBytes(u, 'PDF', 1, () => {})),
+      ...fonts.map((u) => engineBytes(u, 'PDF', 0, () => {})),
     ])
     await initTypst({ module_or_path: wasm })
     const resolver = new TypstFontResolverBuilder()
@@ -40,6 +40,12 @@ const loadTypst = (stage: Stage) =>
     compiler.set_fonts(await resolver.build())
     return compiler
   })())
+
+/** Loads the engines without waiting. Their promises are kept, so a failure reaches the job that needs them. */
+export function warmDoc(pdf: boolean, stage: Stage) {
+  loadPandoc(stage).catch(() => {})
+  if (pdf) loadTypst(() => {}).catch(() => {})
+}
 
 const FONT_NAMES: Record<string, string> = { serif: 'Source Serif 4', sans: 'Noto Sans', inter: 'Inter' }
 const BINARY_OUT = new Set(['docx', 'odt', 'pptx', 'epub2', 'epub3'])
@@ -86,6 +92,9 @@ function options(job: DocJob, to: string) {
   return o
 }
 
+/** In pandoc's Typst template the fallback rule is content, but it is called as a function, so files with a rule fail to compile. */
+const repairTypst = (source: string) => source.replace('else { horizontalRule }', 'else { () => horizontalRule }')
+
 async function runPandoc(job: DocJob, to: string, extra: Record<string, unknown>, stage: Stage) {
   const engine = await loadPandoc(stage)
   stage('Converting')
@@ -115,13 +124,14 @@ export async function convertDoc(job: DocJob, stage: Stage): Promise<DocResult> 
   }, stage)
   const bytes: Uint8Array | undefined = binary
     ? r.files.result ? new Uint8Array(await (r.files.result as Blob).arrayBuffer()) : undefined
-    : new TextEncoder().encode(r.stdout)
+    : new TextEncoder().encode(job.to === 'typst' ? repairTypst(r.stdout) : r.stdout)
   if (!bytes?.length) throw new Error(reason(r.stderr) || 'This document is empty, so there was nothing to convert.')
   return { bytes, media: embeds ? {} : media, notes }
 }
 
 async function typeset(job: DocJob, stage: Stage): Promise<DocResult> {
   const s = job.settings
+  if (job.from !== 'typst') warmDoc(true, stage)
   let source: string
   let media: Record<string, Uint8Array> = {}
   let notes: string[] = []
@@ -142,11 +152,10 @@ async function typeset(job: DocJob, stage: Stage): Promise<DocResult> {
     // The template has no variables for these, so its defaults are swapped directly.
     source = out.r.stdout
       .replace('paper: paper,', `paper: paper, flipped: ${s.landscape ? 'true' : 'false'},`)
-      // The fallback rule is content, but pandoc calls it as a function.
-      .replace('else { horizontalRule }', 'else { () => horizontalRule }')
       .replace('justify: true,', `justify: ${s.justify ? 'true' : 'false'},`)
     if (!s.pageNumbers) source = source.replace('numbering: pagenumbering,', 'numbering: none,')
   }
+  source = repairTypst(source)
   const compiler = await loadTypst(stage)
   stage('Typesetting')
   compiler.reset()

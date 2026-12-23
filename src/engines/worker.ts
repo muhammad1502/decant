@@ -15,7 +15,14 @@ const api = {
 }
 export type Api = typeof api
 
-self.onmessage = async (e: MessageEvent<{ fn: keyof Api; job: never }>) => {
+self.onmessage = async (e: MessageEvent<{ fn: keyof Api; job: never; warm?: boolean; pdf?: boolean }>) => {
+  if (e.data.warm) {
+    // A failure here is kept, and reported by the first job that needs the engine.
+    const report: Stage = (text, fraction) => self.postMessage({ stage: text, fraction })
+    if (e.data.fn === 'image') (await import('./image')).load(report).catch(() => {})
+    else (await import('./doc')).warmDoc(e.data.pdf!, report)
+    return
+  }
   try {
     const result = await api[e.data.fn](e.data.job, (text, fraction) => self.postMessage({ stage: text, fraction }))
     self.postMessage({ result })

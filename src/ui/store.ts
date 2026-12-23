@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { zip } from 'fflate'
 import { canConvert, candidates, defaultTarget, format, type Format } from '../formats'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
-import { convert, type Output } from '../convert'
+import { convert, prepare, type Output } from '../convert'
 
 export interface Job {
   id: string
@@ -41,6 +41,8 @@ export function toast(text: string) {
 
 const OLD_OFFICE: Record<string, string> = { doc: 'Word 97 to 2004 files (.doc) can’t be read. Save it as .docx first.', ppt: 'PowerPoint 97 to 2004 files (.ppt) can’t be read. Save it as .pptx first.', pages: 'Apple Pages files can’t be read. Export it as Word or PDF first.', key: 'Keynote files can’t be read. Export it as PowerPoint or PDF first.' }
 
+const prepareAll = (jobs: Job[]) => jobs.forEach((j) => prepare(j.from, j.to, jobs.length))
+
 export function addFiles(files: Iterable<File>, wanted?: string) {
   const jobs: Job[] = []
   const refused: string[] = []
@@ -52,6 +54,7 @@ export function addFiles(files: Iterable<File>, wanted?: string) {
     jobs.push({ id: crypto.randomUUID(), file, from, readings, to: target, settings: defaultsFor(from, target), ...fresh })
   }
   if (jobs.length) set({ jobs: [...state.jobs, ...jobs], joined: null })
+  prepareAll(jobs)
   if (refused.length) {
     const ext = refused[0].split('.').pop()!.toLowerCase()
     toast(refused.length > 1 ? `${refused.length} files were skipped, because Decant can’t read their formats.` : OLD_OFFICE[ext] ?? `“${refused[0]}” was skipped, because Decant can’t read .${ext} files.`)
@@ -72,6 +75,7 @@ export function moveJob(id: string, to: number) {
 export function setTarget(id: string, to: string) {
   const j = state.jobs.find((x) => x.id === id)!
   patch(id, { ...fresh, to: format(to), settings: defaultsFor(j.from, format(to)) })
+  prepare(j.from, format(to))
   set({ joined: null })
 }
 export function setReading(id: string, from: string) {
@@ -79,9 +83,11 @@ export function setReading(id: string, from: string) {
   const f = format(from)
   const to = canConvert(f, j.to) ? j.to : format(defaultTarget(f))
   patch(id, { ...fresh, from: f, to, settings: defaultsFor(f, to) })
+  prepare(f, to)
 }
 export function setAllTargets(to: string) {
   set({ joined: null, jobs: state.jobs.map((j) => (canReach(j.from, to) && j.to.id !== to ? { ...j, ...fresh, to: format(to), settings: defaultsFor(j.from, format(to)) } : j)) })
+  prepareAll(state.jobs)
 }
 export function setSettings(id: string, settings: Settings) { patch(id, { ...fresh, settings }); set({ joined: null }) }
 /** Copies settings to every file going to the same format. Returns how many changed. */

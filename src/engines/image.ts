@@ -8,7 +8,7 @@ import { engineBytes, type Stage } from './fetch'
 import type { Settings } from '../settings'
 
 let ready: Promise<void> | undefined
-const load = (stage: Stage) => (ready ??= engineBytes(wasmUrl, 'image', 15647232, stage).then((b) => initializeImageMagick(b)))
+export const load = (stage: Stage) => (ready ??= engineBytes(wasmUrl, 'image', 15647232, stage).then((b) => initializeImageMagick(b)))
 
 const NO_ALPHA = new Set(['JPEG', 'BMP', 'PPM', 'PGM', 'PBM', 'PNM', 'PFM', 'PCX', 'DCX', 'EPS', 'PS', 'HDR', 'CIN', 'WBMP', 'FITS', 'JNG', 'SUN', 'PALM', 'OTB', 'MTV', 'XBM'])
 const LOSSY = new Set(['JPEG', 'WEBP', 'AVIF', 'JXL', 'JP2', 'J2K', 'JNG'])

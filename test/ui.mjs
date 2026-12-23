@@ -175,6 +175,19 @@ const suites = {
   },
 
   async flows() {
+    {
+      // Several archives at once used to hang about one time in three.
+      const page = await open()
+      let hung = 0
+      for (let i = 0; i < 12; i++) {
+        await page.reload()
+        await add(page, 'tgz.tar.gz', 'tbz.tar.bz2', 'zip.zip', '7z.7z', 'tar.tar')
+        await page.locator('.button-pour').click()
+        await page.waitForSelector('[data-phase=done]', { timeout: 10000 }).catch(() => hung++)
+      }
+      check('five archives at once, twelve times', !hung, `${hung} hung`)
+      await page.context().close()
+    }
     const page = await open()
     check('page is isolated, so video uses every core', await page.evaluate(() => crossOriginIsolated))
     await add(page, 'jpg.jpg', 'png.png', 'docx.docx')

@@ -20,7 +20,11 @@ export default defineConfig({
   base: './',
   plugins: [react(), contentPolicy],
   worker: { format: 'es' },
-  build: { target: 'es2023', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
+  build: {
+    target: 'es2023', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0,
+    // Both video engines share a file name. The multi-core one gets its own, so the Android build can leave it out.
+    rolldownOptions: { output: { assetFileNames: (a) => `assets/${a.originalFileNames.some((f) => f.includes('core-mt')) ? 'multicore' : '[name]'}-[hash][extname]` } },
+  },
   optimizeDeps: {
     exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/core', '@ffmpeg/core-mt', '@myriaddreamin/typst-ts-web-compiler', 'pandoc-wasm'],
     include: ['woff2-encoder', '@imagemagick/magick-wasm', 'xlsx', 'xlsx/dist/cpexcel.full.mjs', 'yaml', 'smol-toml', 'fast-xml-parser', 'fflate', '@bjorn3/browser_wasi_shim', 'pdfjs-dist', '@cantoo/pdf-lib', 'libarchive.js'],

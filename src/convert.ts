@@ -1,5 +1,5 @@
 import { format, type Format } from './formats'
-import { run } from './engines/pool'
+import { run, warm } from './engines/pool'
 import { defaultsFor, type Settings } from './settings'
 import type { Stage } from './engines/fetch'
 
@@ -35,6 +35,17 @@ async function drawSvg(file: Blob, width: number): Promise<Uint8Array> {
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
     return new Uint8Array(await blob!.arrayBuffer())
   } finally { URL.revokeObjectURL(url) }
+}
+
+/** Starts loading what a conversion needs as soon as it is known, so pressing Convert doesn't have to wait for it. */
+export function prepare(from: Format, to: Format, count = 1) {
+  // On a connection that is counting bytes, wait until the person really asks.
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
+  const picture = from.family === 'image'
+  if (from.engine === 'media' || from.engine === 'subs' || to.family === 'video' || to.id === 'apng') void import('./engines/media').then((m) => m.warmMedia())
+  else if (picture || to.family === 'image') warm('image', count)
+  const typeset = ['doc', 'sheet', 'data'].includes(from.engine) && (to.id === 'pdf' || to.family === 'image')
+  if (typeset || from.engine === 'doc' || (to.family === 'document' && to.id !== 'pdf' && (picture || ['pdf', 'sheet', 'data'].includes(from.engine)))) warm('doc', 1, typeset)
 }
 
 export async function convert(file: File, from: Format, to: Format, s: Settings, stage: Stage, signal: AbortSignal): Promise<Result> {

@@ -22,11 +22,14 @@ async function load(stage: Stage) {
   if (engine?.loaded) return engine
   stage('Loading the video engine')
   engine = new FFmpeg()
-  await engine.load(self.crossOriginIsolated
+  // Android web views can't share memory, so the app leaves the multi-core engine out.
+  await engine.load(self.crossOriginIsolated && !('DecantAndroid' in self)
     ? { coreURL: new URL(coreMtUrl, location.href).href, wasmURL: new URL(wasmMtUrl, location.href).href }
     : { coreURL: new URL(coreUrl, location.href).href, wasmURL: new URL(wasmUrl, location.href).href })
   return engine
 }
+
+export const warmMedia = () => exclusive(() => load(() => {})).catch(() => {})
 
 const fraction = (r = '0/1') => { const [a, b] = r.split('/').map(Number); return b ? a / b : 0 }
 
