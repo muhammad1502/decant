@@ -7,7 +7,7 @@ import { FileIcon } from './file-icon'
 import { FormatMenu } from './menu'
 import { Icon, useMagnet } from './motion'
 import { calm, Liquid, type LiquidHandle } from './liquid'
-import { allOutputs, bytes, clearJobs, convertAll, convertOne, moveJob, removeJob, saveOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
+import { allOutputs, bytes, clearJobs, convertAll, convertOne, feel, moveJob, removeJob, SAVE, saveOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
 
 /** The name people see on the file itself, or the full name where several formats share an ending. */
 const short = (f: Format) => {
@@ -187,7 +187,7 @@ function Status({ job }: { job: Job }) {
   if (job.status === 'working') return <span className="job-meta">{doing(job)}{job.progress > 0.3 && job.progress < 1 ? `, ${Math.round(((job.progress - 0.3) / 0.65) * 100)}%` : ''}</span>
   if (job.status === 'done') return <span className="job-meta">{bytes(total([job]))}, {change(job.file.size, total([job])).toLowerCase()}{job.outputs.length > 1 ? `, ${job.outputs.length} files` : ''}{job.notes.length ? `. ${job.notes[0]}` : ''}</span>
   const huge = job.from.engine === 'media' && job.from.family === 'video' && job.file.size > 200e6
-  return <span className="job-meta">{job.from.label}, {bytes(job.file.size)}{job.file.size > 1.9e9 ? '. Too large for a browser to convert' : huge ? '. Large video, this will take several minutes' : ''}</span>
+  return <span className="job-meta">{job.from.label}, {bytes(job.file.size)}{job.file.size > 1.9e9 ? '. Too large to convert' : huge ? '. Large video, this will take several minutes' : ''}</span>
 }
 
 export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: () => void }) {
@@ -259,7 +259,7 @@ export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: 
             {job.status === 'error' && !one && <button type="button" className="small-button" aria-label={`Try again with ${job.file.name}`} onClick={() => convertOne(job.id)}><Icon name="retry" size={16} />Try again</button>}
             {(job.status === 'ready' || job.status === 'error') && <button type="button" className="small-button" aria-haspopup="dialog" aria-label={`Settings for ${job.file.name}, ${groupsFor(job.from, job.to).reduce((n, g) => n + g.controls.length, 0)} options`} onClick={() => onOpen(job.id)}><Icon name="sliders" size={16} />Settings</button>}
             {job.status === 'done' && <button type="button" className="small-button" aria-haspopup="dialog" aria-label={`View ${job.file.name}`} onClick={() => onOpen(job.id)}><Icon name="eye" size={16} />View</button>}
-            {job.status === 'done' && !one && <button type="button" className="icon-button" aria-label={`Download ${job.file.name} as ${job.to.label}`} title="Download" onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" /></button>}
+            {job.status === 'done' && !one && <button type="button" className="icon-button" aria-label={`${SAVE} ${job.file.name} as ${job.to.label}`} title={SAVE} onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" /></button>}
           </div>
           <button type="button" className="icon-button job-remove" title="Remove" aria-label={job.status === 'working' ? `Stop and remove ${job.file.name}` : `Remove ${job.file.name}`} onClick={() => removeJob(job.id)}><Icon name="close" /></button>
         </li>
@@ -272,7 +272,8 @@ export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: 
       <div className="queue-head">
         <span className="queue-count">{jobs.length} {one ? 'file' : 'files'}</span>
         <button type="button" className="small-button" onClick={onAdd}><Icon name="plus" size={16} />Add files</button>
-        <button type="button" className="small-button" onClick={clearJobs}>{phase === 'done' ? 'Start over' : 'Clear'}</button>
+        {/* Android's Back presses this one, so it is only offered when nothing would be lost. */}
+        <button type="button" className="small-button" data-back={phase === 'working' ? undefined : ''} onClick={clearJobs}>{phase === 'done' ? 'Start over' : 'Clear'}</button>
       </div>
       {/* One file reads as a sentence: this file, becomes this. A long list would push the choice off the screen. */}
       {one && phase === 'ready' ? [rows, stage] : [stage, rows]}
@@ -288,11 +289,16 @@ function ActionBar() {
   const liquid = useRef<LiquidHandle>(null)
   useMagnet(button)
   const { phase, todo, failed, part } = progressOf(jobs)
-  useEffect(() => { if (phase === 'done') liquid.current?.kick(120) }, [phase])
+  const was = useRef(phase)
+  useEffect(() => {
+    if (phase === 'done') liquid.current?.kick(120)
+    if (was.current === 'working' && phase !== 'working' && (phase === 'done' || failed)) feel(phase === 'done' ? 'good' : 'bad')
+    was.current = phase
+  }, [phase])
   const files = allOutputs().length
   const lead = jobs[0]
   const same = jobs.every((j) => j.to.id === lead.to.id)
-  const label = phase === 'working' ? 'Stop' : phase === 'ready' ? (failed === todo ? 'Try again' : `Convert ${todo === 1 ? '' : `${todo} files `}${same ? `to ${short(lead.to)}` : ''}`.trim()) : files === 1 ? 'Download' : `Download ${files} files`
+  const label = phase === 'working' ? 'Stop' : phase === 'ready' ? (failed === todo ? 'Try again' : `Convert ${todo === 1 ? '' : `${todo} files `}${same ? `to ${short(lead.to)}` : ''}`.trim()) : files === 1 ? SAVE : `${SAVE} ${files} files`
 
   return (
     <div className="action-bar">

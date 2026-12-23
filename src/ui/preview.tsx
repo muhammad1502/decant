@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { convert, type Output } from '../convert'
 import { format, type Format } from '../formats'
 import { defaultsFor, type Settings } from '../settings'
+import { Player } from './player'
 import { bytes } from './store'
 
 const SHOWN_BY_BROWSER = new Set(['jpg', 'png', 'webp', 'avif', 'gif', 'bmp', 'ico', 'apng', 'svg'])
@@ -89,11 +90,9 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
     <div className="preview" aria-busy={busy}>
       <div className="preview-stage" data-kind={view?.after && !view.before && to.family !== 'image' ? 'page' : undefined}>
         {source && !unplayable
-          ? (done ? to : from).family === 'video'
-            ? <video ref={player as React.RefObject<HTMLVideoElement>} src={source} controls playsInline onError={() => setUnplayable(true)} />
-            : <audio ref={player as React.RefObject<HTMLAudioElement>} src={source} controls onError={() => setUnplayable(true)} />
+          ? <Player key={source} src={source} family={(done ? to : from).family} ext={(done ? to : from).exts[0]} media={player} onError={() => setUnplayable(true)} />
           : heavy || unplayable
-            ? <p className="preview-note">{unplayable ? `Your browser can’t play ${(done ? to : from).label}, but the file ${done ? 'was converted' : 'will still convert'}.` : 'No preview for this kind of file. Convert it to see the result.'}</p>
+            ? <p className="preview-note">{unplayable ? `This device can’t play ${(done ? to : from).label}, but the file ${done ? 'was converted' : 'will still convert'}.` : 'No preview for this kind of file. Convert it to see the result.'}</p>
             : error ? <p className="preview-note" role="alert">{error}</p>
               : !view ? <div className="skeleton preview-skeleton" />
                 : view.before && view.after ? <Compare before={view.before} after={view.after} />

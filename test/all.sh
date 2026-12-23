@@ -12,6 +12,6 @@ node test/matrix.mjs 'document>image' 2 2
 seq 0 9 | xargs -P 4 -I{} node test/settings.mjs {} 10
 rm -rf test/out/size
 seq 0 6 | xargs -P 3 -I{} node test/size.mjs {} 7
-for s in looks motion flows edits offline; do node test/ui.mjs $s; done
+for s in looks motion flows edits app offline; do node test/ui.mjs $s; done
 node test/speed.mjs
 node test/proof.mjs

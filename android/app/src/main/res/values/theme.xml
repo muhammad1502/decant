@@ -2,6 +2,8 @@
 <resources>
     <color name="page">#F8FBFA</color>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Cursor, selection handles and system dialogs. -->
+        <item name="android:colorAccent">#0A7A67</item>
         <item name="android:windowBackground">@color/page</item>
     </style>
 </resources>

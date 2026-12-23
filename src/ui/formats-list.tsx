@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { FAMILIES, FORMATS, targetsFor, type Family } from '../formats'
 import { FileIcon } from './file-icon'
 import { Heart, Icon, Tabs } from './motion'
-import { toggleFavourite, useStore } from './store'
+import { isApp, toggleFavourite, useStore } from './store'
 
 export function FormatsList() {
   const { favourites } = useStore()
@@ -39,7 +39,7 @@ export function FormatsList() {
           )
         })}
       </ul>
-      {!hits.length && <p className="block-intro">Nothing matches “{query}”. If you need it, open an issue on GitHub.</p>}
+      {!hits.length && <p className="block-intro">Nothing matches “{query}”.{!isApp && ' If you need it, open an issue on GitHub.'}</p>}
       {!q && hits.length > 12 && <button type="button" className="button button-secondary" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${hits.length}`}</button>}
     </section>
   )

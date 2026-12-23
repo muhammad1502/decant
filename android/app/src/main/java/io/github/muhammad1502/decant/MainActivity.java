@@ -7,11 +7,15 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
@@ -42,6 +46,8 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> picking;
+    private int top, bottom;
+    private boolean ready;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -49,7 +55,12 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(getColor(R.color.page));
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             var edge = insets.getSystemWindowInsets();
-            v.setPadding(edge.left, edge.top, edge.right, edge.bottom);
+            // The page draws behind the bars, so a sheet dims the whole screen. Only the keyboard and side cutouts push it in.
+            boolean typing = edge.bottom > insets.getStableInsetBottom();
+            v.setPadding(edge.left, 0, edge.right, typing ? edge.bottom : 0);
+            top = edge.top;
+            bottom = typing ? 0 : edge.bottom;
+            fit();
             return insets.consumeSystemWindowInsets();
         });
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -57,6 +68,15 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         setContentView(root);
+        // The icon stays until the page can be shown, so there is no empty screen in between.
+        long started = SystemClock.uptimeMillis();
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                if (!ready && SystemClock.uptimeMillis() - started < 4000) { root.postInvalidateDelayed(50); return false; }
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                return true;
+            }
+        });
         open();
         // The document converter uses a WebAssembly feature that arrived in version 137.
         var engine = WebView.getCurrentWebViewPackage();
@@ -64,9 +84,18 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Documents won’t convert until you update Android System WebView in the Play Store.", Toast.LENGTH_LONG).show();
     }
 
+    /** Tells the page how tall the phone's bars are, in the page's own units. */
+    private void fit() {
+        float unit = getResources().getDisplayMetrics().density;
+        if (web != null) web.evaluateJavascript("document.documentElement.style.setProperty('--top', '" + top / unit + "px');"
+                + "document.documentElement.style.setProperty('--bottom', '" + bottom / unit + "px')", null);
+    }
+
     private void open() {
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
+        // Android would tint the whole page after a key press.
+        web.setDefaultFocusHighlightEnabled(false);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
@@ -100,6 +129,8 @@ public class MainActivity extends Activity {
         }
 
         @Override public void onPageFinished(WebView view, String url) {
+            fit();
+            ready = true;
             // The page has its own dark mode switch, so the system bars follow the page, not the phone.
             view.evaluateJavascript("(() => { const m = document.querySelector('meta[name=theme-color]'), tell = () => DecantAndroid.bars(m.content);"
                     + " tell(); new MutationObserver(tell).observe(m, { attributes: true }) })()", null);
@@ -140,10 +171,12 @@ public class MainActivity extends Activity {
         picking = null;
     }
 
-    /** Back closes an open sheet or menu first. Otherwise it leaves the app running, so the file list is kept. */
+    /** Back closes an open sheet or menu, then the file list, which can be undone. After that it leaves the app running. */
     @Override public void onBackPressed() {
-        web.evaluateJavascript("!!document.querySelector('dialog[open], .menu')", open -> {
-            if (!"true".equals(open)) { moveTaskToBack(true); return; }
+        web.evaluateJavascript("(() => { if (document.querySelector('dialog[open], .menu')) return 'close';"
+                + " const back = document.querySelector('[data-back]'); if (back) back.click(); return back ? 'done' : 'leave' })()", did -> {
+            if ("\"leave\"".equals(did)) moveTaskToBack(true);
+            if (!"\"close\"".equals(did)) return;
             web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE));
             web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE));
         });
@@ -186,12 +219,32 @@ public class MainActivity extends Activity {
             return good;
         }
 
+        /** Opens a saved file in whichever app the person uses for it. */
+        @JavascriptInterface public void open(String file) {
+            Uri saved = Uri.parse(file);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(saved, getContentResolver().getType(saved)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "No app on this phone opens this kind of file.", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface public void feel(String kind) {
+            int sdk = Build.VERSION.SDK_INT;
+            int touch = kind.equals("good") ? (sdk >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.CONTEXT_CLICK)
+                    : kind.equals("bad") ? (sdk >= 30 ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS)
+                    : sdk >= 34 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.CLOCK_TICK;
+            runOnUiThread(() -> web.performHapticFeedback(touch));
+        }
+
         @JavascriptInterface public void bars(String color) {
             runOnUiThread(() -> {
                 int page = Color.parseColor(color);
                 root.setBackgroundColor(page);
                 int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                if (android.os.Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().setSystemBarsAppearance(Color.luminance(page) > 0.5 ? dark : 0, dark);
+                if (Build.VERSION.SDK_INT >= 30) getWindow().getInsetsController().setSystemBarsAppearance(Color.luminance(page) > 0.5 ? dark : 0, dark);
             });
         }
     }

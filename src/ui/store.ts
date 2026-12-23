@@ -20,10 +20,10 @@ export interface Job {
   error: string
 }
 
-interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; toast: string; toastKey: number; undo: (() => void) | null }
+interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; toast: string; toastKey: number; undo: (() => void) | null; undoLabel: string }
 
 const read = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? '') as T } catch { return fallback } }
-let state: State = { jobs: [], favourites: read('favourites', []), join: false, joined: null, toast: '', toastKey: 0, undo: null }
+let state: State = { jobs: [], favourites: read('favourites', []), join: false, joined: null, toast: '', toastKey: 0, undo: null, undoLabel: '' }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()) }
 export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
@@ -33,9 +33,9 @@ const patch = (id: string, change: Partial<Job>) => set({ jobs: state.jobs.map((
 const fresh = { status: 'ready' as const, stage: '', progress: 0, outputs: [], notes: [], error: '' }
 
 let toastTimer = 0
-export function toast(text: string, undo: (() => void) | null = null) {
+export function toast(text: string, undo: (() => void) | null = null, undoLabel = 'Undo') {
   clearTimeout(toastTimer)
-  set({ toast: text, toastKey: state.toastKey + 1, undo })
+  set({ toast: text, toastKey: state.toastKey + 1, undo, undoLabel })
   toastTimer = window.setTimeout(() => set({ toast: '', undo: null }), Math.max(undo ? 8000 : 4000, text.length * 70))
 }
 
@@ -181,8 +181,13 @@ export function stopAll() {
 }
 
 /** Set by the Android app, whose web view can't download. See android/app/src/main/java. */
-const android = (window as { DecantAndroid?: { create(name: string): string; write(file: string, base64: string): boolean; finish(file: string, good: boolean): boolean } }).DecantAndroid
+const android = (window as { DecantAndroid?: { create(name: string): string; write(file: string, base64: string): boolean; finish(file: string, good: boolean): boolean; open(file: string): void; feel(kind: string): void } }).DecantAndroid
 export const isAndroidApp = !!android
+/** Also true for the site installed on a home screen. Set in public/theme-init.js. */
+export const isApp = 'app' in document.documentElement.dataset
+export const SAVE = isAndroidApp ? 'Save' : 'Download'
+/** A short buzz through Android, which skips it when the person turned touch feedback off. */
+export const feel = (kind: 'tick' | 'good' | 'bad') => android?.feel(kind)
 
 async function saveOnAndroid(blob: Blob, name: string) {
   const file = android!.create(name)
@@ -200,7 +205,8 @@ async function saveOnAndroid(blob: Blob, name: string) {
     }
   } catch { good = false }
   if (file) good = android!.finish(file, good)
-  toast(good ? 'Saved to your Downloads folder.' : 'The file could not be saved. Your phone may be out of space.')
+  if (good) toast('Saved to your Downloads folder.', () => android!.open(file), 'Open')
+  else toast('The file could not be saved. Your phone may be out of space.')
 }
 
 export function save(blob: Blob, name: string) {

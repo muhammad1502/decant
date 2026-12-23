@@ -4,7 +4,7 @@ import type { Control } from '../settings'
 import { Field, visible } from './controls'
 import { Preview } from './preview'
 import { Icon, Tabs } from './motion'
-import { convertOne, saveOutputs, setReading, setSettings, shareSettings, toast, useStore, type Job } from './store'
+import { convertOne, SAVE, saveOutputs, setReading, setSettings, shareSettings, toast, useStore, type Job } from './store'
 
 export function Sheet({ id, onClose }: { id: string; onClose: () => void }) {
   const { jobs } = useStore()
@@ -83,7 +83,7 @@ function Content({ job, close }: { job: Job; close: () => void }) {
           {siblings > 0 && <button type="button" className="small-button" onClick={() => { const n = shareSettings(job.id); toast(`These settings now apply to ${n + 1} files.`) }}>Use for {siblings + 1} files</button>}
         </div>
         {done
-          ? <button type="button" className="button" onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" />Download</button>
+          ? <button type="button" className="button" onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" />{SAVE}</button>
           : <button type="button" className="button" onClick={() => { convertOne(job.id); close() }}><Icon name="convert" />Convert</button>}
       </footer>
     </>

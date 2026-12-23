@@ -48,10 +48,20 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 ## Interface
 
-- Checks passed: 215 of 215, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, and working offline.
+- Checks passed: 242 of 242, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
 - Accessibility: axe reported 0 pages with problems out of 12. No screen reader user has tried it.
-- Frames: hero 60 fps, converting 59 fps. Measured on a 4-core cloud computer with no graphics card.
+- Frames: hero 60 fps, converting 60 fps. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: none
+
+## Feels like an app
+
+Checked on the page as the Android app shows it, with touch input, on six screens. The same test on version 1.3.0 gave the first number.
+
+- Kinds of element that flashed when tapped, on the start screen: 54, now 0.
+- Kinds of label that a long press could select, on the start screen: 20, now 0. Text fields and the text of a converted file can still be selected.
+- Kinds of control pressed: 18. All of them show the press.
+- **Why this can't be 100x:** a flaw can only be removed once. After zero there is nothing left to divide, so no ratio exists. The number that can be checked is how many flaws are left in what was tested, and that is 0. Taste can't be measured at all.
+- Not checked: how it looks and feels in a hand. On an emulator with no hardware acceleration the Android part started without errors, but the emulator's own web view crashed within a minute, with 1.3.0 as well.
 
 ## Speed
 

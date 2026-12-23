@@ -28,6 +28,8 @@ export function Icon({ name, size = 18 }: { name: keyof typeof ICONS; size?: num
   return <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>
 }
 const ICONS = {
+  play: <path d="M8 5.5v13l10.5-6.5Z" fill="currentColor" />,
+  pause: <path d="M8.5 6v12M15.5 6v12" strokeWidth="3.4" />,
   plus: <path d="M12 5v14M5 12h14" />,
   down: <path d="M12 4v12M7 11l5 5 5-5M5 20h14" />,
   chevron: <path d="m7 10 5 5 5-5" />,

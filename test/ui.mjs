@@ -1,18 +1,20 @@
-// Checks the production build in real Chrome: node test/ui.mjs <looks|motion|flows|edits|offline>. Build first.
+// Checks the production build in real Chrome: node test/ui.mjs <looks|motion|flows|edits|app|offline>. Build first.
+// DIST=folder checks another build, such as an older release.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 const only = process.argv[2]
-const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 const url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({ channel: 'chrome' })
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 const results = []
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); if (!ok) console.log('FAIL', name, detail) }
 const files = (...n) => n.map((f) => 'test/out/fixtures/' + f)
-async function open(options = {}) {
+async function open({ start, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true, ...options })
+  if (start) await context.addInitScript(start)
   const page = await context.newPage()
   page.problems = []
   page.on('pageerror', (e) => page.problems.push(e.message))
@@ -325,6 +327,96 @@ const suites = {
     await convertAll(page)
     check('and it converts after a stop', await page.locator('.job[data-status=done]').count() === 1)
     check('no file or request left the device', !page.outside.length, page.outside.join(' '))
+    check('no errors on the page', !page.problems.length, [...new Set(page.problems)].join(' | '))
+  },
+
+  /** The Android app: the page with the app's own functions present, used with a finger. */
+  async app() {
+    const page = await open({ viewport: { width: 412, height: 880 }, isMobile: true, hasTouch: true, start: () => {
+      window.told = []
+      window.DecantAndroid = { create: (n) => n, write: () => true, finish: (_, good) => good, open: (f) => window.told.push(`open ${f}`), feel: (k) => window.told.push(k), bars() {} }
+    } })
+    const cdp = await page.context().newCDPSession(page)
+    const hold = async (locator) => {
+      await locator.scrollIntoViewIfNeeded(); await page.waitForTimeout(400)
+      const b = await locator.boundingBox()
+      await cdp.send('Input.synthesizeTapGesture', { x: b.x + Math.min(40, b.width / 2), y: b.y + b.height / 2, duration: 900, gestureSourceType: 'touch' })
+      return page.evaluate(() => getSelection().toString())
+    }
+    const tapped = new Set(), still = new Set()
+    const screen = async (name) => {
+      await page.waitForTimeout(700)
+      const found = await page.evaluate(() => {
+        const top = document.querySelector('dialog[open], .menu') ?? document.body, flash = new Set(), text = new Set(), seen = new Set()
+        for (const el of [top, ...top.querySelectorAll('*')]) {
+          if (!el.checkVisibility?.({ visibilityProperty: true })) continue
+          const s = getComputedStyle(el), id = el.tagName.toLowerCase() + '.' + (el.getAttribute('class') ?? '').split(' ').join('.')
+          if (!/, 0\)$/.test(s.webkitTapHighlightColor)) flash.add(id)
+          if (s.userSelect !== 'none' && !el.matches('input, pre') && [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) text.add(id)
+          // One of each kind is pressed below.
+          if (el.matches('button:not(:disabled), a[href]:not(.skip-link), select, .menu-item, input.switch, .start, .join') && !seen.has(id)) { seen.add(id); el.dataset.press = `${seen.size}` }
+        }
+        return { flash: [...flash], text: [...text], press: seen.size }
+      })
+      check(`${name}: no flash on a tap`, !found.flash.length, `${found.flash.length}: ${found.flash.slice(0, 6)}`)
+      check(`${name}: no selectable labels`, !found.text.length, `${found.text.length}: ${found.text.slice(0, 6)}`)
+      for (let i = 1; i <= found.press; i++) {
+        const el = page.locator(`[data-press="${i}"]`)
+        await el.scrollIntoViewIfNeeded(); await page.waitForTimeout(80)
+        const box = await el.boundingBox(), kind = await el.evaluate((e) => `${e.tagName.toLowerCase()} ${e.className}`)
+        const clip = { x: Math.max(0, box.x), y: Math.max(0, box.y), width: Math.min(412 - Math.max(0, box.x), box.width), height: Math.min(300, box.height) }
+        const before = await page.screenshot({ clip })
+        // Pressed through the debugger, so nothing is opened by letting go.
+        const { root } = await cdp.send('DOM.getDocument'); await cdp.send('CSS.enable')
+        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-press="${i}"]` })
+        await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['active'] }); await page.waitForTimeout(260)
+        const after = await page.screenshot({ clip })
+        await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }); await page.waitForTimeout(260)
+        tapped.add(kind); if (before.equals(after)) still.add(kind)
+      }
+      await page.evaluate(() => document.querySelectorAll('[data-press]').forEach((e) => delete e.dataset.press))
+    }
+    await screen('home')
+    check('holding a finger on the title selects nothing', !(await hold(page.locator('h1'))), await page.evaluate(() => getSelection().toString()))
+    check('no website parts in the app', !(await page.locator('a[href^="#"]:not(.skip-link), .nav a[target], #privacy').count()))
+    await page.evaluate(() => scrollTo(0, 0))
+    await add(page, 'rich-jpg.jpg')
+    await screen('one file')
+    check('holding a finger on a file name selects nothing', !(await hold(page.locator('.job-name'))))
+    await page.locator('.tile-more').tap(); await screen('all formats')
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+    check('no ring around a button after Back closes a list', (await style(page, '.tile-more', 'outlineStyle')) === 'none')
+    await page.locator('.tile', { hasText: 'PDF' }).tap()
+    check('choosing gives a tick', (await page.evaluate(() => window.told)).includes('tick'))
+    await page.getByRole('button', { name: /^Settings for/ }).tap(); await page.waitForTimeout(600)
+    const list = page.locator('.sheet select').first(), was = await list.inputValue()
+    await list.tap(); await page.waitForTimeout(700)
+    const shape = await list.evaluate((el) => { const o = el.options[1].getBoundingClientRect(); return { h: o.height, w: o.width, wide: innerWidth } })
+    check('dropdowns open as a full-width sheet with large rows', shape.h >= 48 && shape.w > shape.wide * 0.9, JSON.stringify(shape))
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/list.png` })
+    await page.touchscreen.tap(200, 60); await page.waitForTimeout(500)
+    check('a tap outside closes the list and nothing else', await page.locator('dialog[open]').count() === 1 && await list.inputValue() === was)
+    await list.tap(); await page.waitForTimeout(600); await list.locator('option').nth(1).tap(); await page.waitForTimeout(300)
+    check('a tap on a row picks it', (await list.inputValue()) !== was, await list.inputValue())
+    await showAll(page); await screen('settings')
+    await page.keyboard.press('Escape'); await page.waitForTimeout(500)
+    await convertAll(page); await screen('done')
+    check('finishing gives a buzz', (await page.evaluate(() => window.told)).includes('good'))
+    await page.locator('.button-pour').tap(); await page.locator('.toast button', { hasText: 'Open' }).tap()
+    check('a saved file can be opened from the message', (await page.evaluate(() => window.told)).some((t) => /^open .*pdf$/.test(t)))
+    await page.evaluate(() => document.querySelector('[data-back]').click()); await page.waitForTimeout(300)
+    check('Back returns to the start and offers Undo', await page.locator('.start').isVisible() && /Undo/.test(await page.locator('.toast').textContent()))
+    await add(page, 'mp3.mp3')
+    await page.getByRole('button', { name: /^Settings for/ }).tap(); await page.waitForSelector('.player')
+    await screen('sound')
+    await page.locator('.player-button').tap(); await page.waitForTimeout(900)
+    check('the app’s own player plays', await page.locator('.sheet audio').evaluate((a) => a.currentTime > 0.2 && !a.controls))
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sound.png` })
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+    await page.evaluate(() => { const s = document.documentElement.style; s.setProperty('--top', '40px'); s.setProperty('--bottom', '24px') })
+    const fit = await page.evaluate(() => ({ brand: document.querySelector('.brand').getBoundingClientRect().top, button: innerHeight - document.querySelector('.button-pour').getBoundingClientRect().bottom }))
+    check('nothing hides under the phone’s bars', fit.brand >= 40 && fit.button >= 24, JSON.stringify(fit))
+    check('every control shows a press', !still.size, still.size ? `not ${[...still].join(', ')}` : tapped.size)
     check('no errors on the page', !page.problems.length, [...new Set(page.problems)].join(' | '))
   },
 
