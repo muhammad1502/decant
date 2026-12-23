@@ -69,7 +69,10 @@ function options(job: DocJob, to: string) {
   else if (to.startsWith('epub')) metadata.title = job.title
   else if (NEEDS_TITLE.has(to)) metadata.pagetitle = job.title
   if (s.author) metadata.author = s.author
-  if (s.lang) metadata.lang = s.lang
+  if (s.lang) {
+    if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(s.lang.trim())) throw new Error('Language needs a short code, such as en, de or pt-BR.')
+    metadata.lang = s.lang.trim()
+  }
   const o: Record<string, unknown> = {
     from: job.from, to, standalone: true, 'input-files': ['source'], metadata,
     'table-of-contents': !!s.toc, 'toc-depth': s.tocDepth, 'number-sections': !!s.numberSections,

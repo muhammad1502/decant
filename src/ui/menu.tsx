@@ -1,0 +1,93 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { FAMILIES, type Format } from '../formats'
+import { Heart, Icon } from './motion'
+import { toggleFavourite, useStore } from './store'
+
+/** Opens out of the control that was pressed, and closes back into it. */
+export function FormatMenu({ anchor, formats, value, title, onPick, onClose }: { anchor: HTMLElement; formats: Format[]; value?: string; title: string; onPick: (id: string) => void; onClose: () => void }) {
+  const { favourites } = useStore()
+  const box = useRef<HTMLDivElement>(null)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(value ?? formats[0]?.id)
+  const [closing, setClosing] = useState(false)
+
+  const sections = useMemo(() => {
+    const q = query.trim().toLowerCase().replace(/^\./, '')
+    const hits = formats.filter((f) => !q || f.label.toLowerCase().includes(q) || f.id.includes(q) || f.exts.some((e) => e.startsWith(q)) || f.group.toLowerCase().includes(q))
+    const loved = q ? [] : hits.filter((f) => favourites.includes(f.id))
+    const out: [string, Format[]][] = loved.length ? [['Favorites', loved]] : []
+    for (const fam of FAMILIES) {
+      const groups = Object.groupBy(hits.filter((f) => f.family === fam.id && !loved.includes(f)), (f) => (f.group === 'Everyday' ? fam.plural : f.group))
+      for (const [name, list] of Object.entries(groups)) out.push([name, list!])
+    }
+    return out
+  }, [formats, query, favourites])
+  const flat = sections.flatMap(([, l]) => l)
+  const current = flat.find((f) => f.id === active) ?? flat[0]
+
+  const close = () => { setClosing(true); anchor.focus({ preventScroll: true }); setTimeout(onClose, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140) }
+
+  useLayoutEffect(() => {
+    const el = box.current!
+    const place = () => {
+      if (innerWidth <= 734) { el.style.cssText = ''; return }
+      const a = anchor.getBoundingClientRect()
+      const w = el.offsetWidth
+      const below = innerHeight - a.bottom - 24, above = a.top - 68
+      const down = below > 320 || below >= above
+      const x = Math.max(16, Math.min(innerWidth - w - 16, a.left + a.width / 2 - w / 2))
+      el.style.maxHeight = `${Math.min(460, down ? below : above)}px`
+      el.style.left = `${x}px`
+      el.style.top = down ? `${a.bottom + 8}px` : ''
+      el.style.bottom = down ? '' : `${innerHeight - a.top + 8}px`
+      el.style.transformOrigin = `${a.left + a.width / 2 - x}px ${down ? '-8px' : 'calc(100% + 8px)'}`
+    }
+    place()
+    el.querySelector('input')?.focus({ preventScroll: true })
+    el.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'center' })
+    const away = (e: PointerEvent) => { if (!el.contains(e.target as Node) && !anchor.contains(e.target as Node)) close() }
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, { passive: true })
+    document.addEventListener('pointerdown', away)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place); document.removeEventListener('pointerdown', away) }
+  }, [])
+  useEffect(() => { box.current?.querySelector(`#pick-${CSS.escape(current?.id ?? '')}`)?.scrollIntoView({ block: 'nearest' }) }, [active])
+
+  const pick = (f?: Format) => { if (f) { onPick(f.id); close() } }
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
+    if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); pick(current) }
+    const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (d && flat.length) { e.preventDefault(); setActive(flat[(flat.indexOf(current) + d + flat.length) % flat.length].id) }
+  }
+
+  return createPortal(
+    <>
+      <div className="menu-veil" data-closing={closing || undefined} />
+      <div className="menu" ref={box} role="dialog" aria-label={title} data-closing={closing || undefined} onKeyDown={keys}
+        onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) close() }}>
+        <div className="menu-search">
+          <Icon name="search" />
+          <input type="text" value={query} onChange={(e) => { setQuery(e.target.value); setActive('') }} placeholder={`Search ${formats.length} formats`} aria-label="Search formats"
+            role="combobox" aria-expanded="true" aria-controls="menu-list" aria-activedescendant={current ? `pick-${current.id}` : undefined} autoComplete="off" spellCheck={false} />
+        </div>
+        <div className="menu-list" id="menu-list" role="listbox" aria-label={title} tabIndex={-1}>
+          {sections.map(([name, list]) => (
+            <div key={name} role="group" aria-label={name}>
+              <p className="menu-title" aria-hidden="true">{name}</p>
+              {list.map((f) => (
+                <div key={f.id} id={`pick-${f.id}`} role="option" aria-selected={f.id === value} className="menu-item" data-active={f === current || undefined} data-family={f.family}
+                  onPointerMove={() => setActive(f.id)} onClick={() => pick(f)}>
+                  <span className="dot" aria-hidden="true" /><span className="menu-name">{f.label}</span><code>.{f.exts[0]}</code>
+                  {f.id === value && <Icon name="check" size={16} />}
+                </div>
+              ))}
+            </div>
+          ))}
+          {!flat.length && <p className="menu-empty">Nothing matches “{query}”. This file can’t become that format.</p>}
+        </div>
+        {current && <div className="menu-foot"><span>Keep {current.label} at the top</span><Heart on={favourites.includes(current.id)} onChange={() => toggleFavourite(current.id)} label={`${current.label}, favorite`} /></div>}
+      </div>
+    </>, document.body)
+}

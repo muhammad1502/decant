@@ -74,7 +74,7 @@ function readBook(bytes: Uint8Array, from: string, s: Settings): XLSX.WorkBook {
 
 function pickSheets(book: XLSX.WorkBook, s: Settings): string[] {
   if (s.sheet === 'all') return book.SheetNames
-  if (s.sheet === 'named') {
+  if (s.sheet === 'named' && String(s.sheetName ?? '').trim()) {
     const hit = book.SheetNames.find((n) => n.toLowerCase() === String(s.sheetName).trim().toLowerCase())
     if (!hit) throw new Error(`There is no sheet called "${s.sheetName}". This file has: ${book.SheetNames.join(', ')}.`)
     return [hit]

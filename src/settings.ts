@@ -23,11 +23,17 @@ const time = (key: string, label: string, more: Partial<Base> = {}): Control => 
 
 const HAS_QUALITY = new Set(['jpg', 'webp', 'avif', 'jxl', 'jp2', 'j2k', 'jng'])
 const HAS_LOSSLESS = new Set(['webp', 'avif', 'jxl'])
-const HAS_ALPHA = new Set(['png', 'webp', 'avif', 'gif', 'tiff', 'jxl', 'psd', 'psb', 'tga', 'dds', 'exr', 'qoi'])
+const HAS_PROFILE = new Set(['jpg', 'png', 'webp', 'avif', 'tiff', 'psd', 'psb', 'jp2', 'j2k', 'miff'])
+const HAS_ALPHA = new Set(['ico', 'cur', 'png', 'webp', 'avif', 'gif', 'tiff', 'jxl', 'psd', 'psb', 'tga', 'dds', 'exr', 'qoi'])
+/** Formats with a place to store print resolution. */
+const HAS_DPI = new Set(['jpg', 'png', 'tiff', 'psd', 'psb', 'bmp', 'pcx', 'eps', 'ps'])
+const OPAQUE = new Set(['jpg', 'heic', 'pdf'])
 const PALETTED = new Set(['png', 'gif', 'bmp', 'tiff', 'pcx', 'xpm'])
 
 function imageGroups(from: Format, to: Format): Group[] {
   const id = to.id
+  // A drawn page or vector has no camera data left in it.
+  const camera = !['pdf', 'svg', 'gif'].includes(from.id) && from.engine !== 'pdf'
   const output: Control[] = []
   if (HAS_LOSSLESS.has(id)) output.push(toggle('lossless', 'Lossless', false, { help: 'Every pixel stays the same. Files are larger.' }))
   if (HAS_QUALITY.has(id)) output.push(
@@ -65,7 +71,7 @@ function imageGroups(from: Format, to: Format): Group[] {
         toggle('flipH', 'Mirror', false),
         toggle('flipV', 'Flip upside down', false),
         toggle('trimEdges', 'Trim plain edges', false),
-        toggle('autoOrient', 'Use camera rotation', true),
+        ...(camera ? [toggle('autoOrient', 'Use camera rotation', true)] : []),
       ],
     },
     {
@@ -78,23 +84,28 @@ function imageGroups(from: Format, to: Format): Group[] {
         select('look', 'Look', [['none', 'Original'], ['grey', 'Greyscale'], ['sepia', 'Sepia'], ['negative', 'Negative']]),
         range('sharpen', 'Sharpen', 0, 0, 5, { step: 0.1 }),
         range('blur', 'Blur', 0, 0, 20, { step: 0.5 }),
-        ...(HAS_ALPHA.has(id) ? [toggle('flatten', 'Fill transparency', false)] : []),
-        { type: 'color', key: 'background', label: 'Background', def: '#ffffff', when: (s: Settings) => !HAS_ALPHA.has(id) || s.flatten } as Control,
+        ...(HAS_ALPHA.has(id) && !OPAQUE.has(from.id) ? [toggle('flatten', 'Fill transparency', false)] : []),
+        ...(OPAQUE.has(from.id) ? [] : [{ type: 'color', key: 'background', label: 'Background', def: '#ffffff', when: (s: Settings) => !HAS_ALPHA.has(id) || s.flatten } as Control]),
       ],
     },
     {
       title: 'File details', controls: [
-        toggle('stripMeta', 'Remove metadata', true, { help: 'Location, camera, dates and thumbnails.' }),
-        toggle('keepProfile', 'Keep color profile', true, { when: (s) => s.stripMeta }),
-        num('dpi', 'Print resolution', 2400, { unit: 'DPI', empty: 'Keep' }),
+        ...(camera ? [toggle('stripMeta', 'Remove metadata', true, { help: 'Location, camera, dates and thumbnails.' }), ...(HAS_PROFILE.has(id) ? [toggle('keepProfile', 'Keep color profile', true, { when: (s) => s.stripMeta })] : [])] : []),
+        ...(HAS_DPI.has(id) ? [num('dpi', 'Print resolution', 2400, { unit: 'DPI', empty: 'Keep' })] : []),
       ],
     },
   )
-  return groups
+  return groups.filter((g) => g.controls.length)
 }
 
 const PAPER: [string, string][] = [['a4', 'A4'], ['us-letter', 'US Letter'], ['us-legal', 'US Legal'], ['a3', 'A3'], ['a5', 'A5'], ['iso-b5', 'B5']]
 const TEXT_MARKUP = new Set(['md', 'gfm', 'commonmark', 'mmd', 'phpmd', 'markua', 'rst', 'adoc', 'org', 'textile', 'djot', 'muse', 'txt', 'tex', 'typ', 'mediawiki', 'texi', 'man'])
+
+// Formats whose writers leave these out, found by converting with each setting on and off (test/structure.mjs).
+const NO_TOC = new Set(['fb2', 'adoc', 'org', 'textile', 'djot', 'muse', 'bbcode', 'docbook', 'docbook4', 'jats', 'tei', 'icml', 'opml', 'jira', 'man', 'haddock'])
+const NO_LANG = new Set(['txt', 'rtf', 'phpmd', 'markua', 'rst', 'adoc', 'org', 'textile', 'djot', 't2t', 'bbcode', 'docbook4', 'jats', 'icml', 'opml', 'texi', 'mediawiki', 'dokuwiki', 'jira', 'xwiki', 'zimwiki', 'man', 'ms', 'haddock', 'vimdoc'])
+const NO_TITLE = new Set(['phpmd', 'markua', 'textile', 'bbcode', 'icml', 'mediawiki', 'dokuwiki', 'jira', 'xwiki', 'zimwiki', 'haddock'])
+const NUMBERED = new Set(['html', 'slides', 'epub', 'epub2', 'docx', 'tex', 'typ'])
 
 function docGroups(to: Format): Group[] {
   const page = to.id === 'pdf' || to.family === 'image'
@@ -116,11 +127,10 @@ function docGroups(to: Format): Group[] {
       toggle('linkColor', 'Color links', true),
     ],
   })
-  if (to.id === 'tex' || to.id === 'beamer') groups.push({ title: 'Page', controls: [select('paper', 'Paper', PAPER.slice(0, 2)), range('margin', 'Margins', 25, 5, 60, { unit: 'mm' }), range('fontSize', 'Text size', 11, 10, 12, { unit: 'pt' })] })
+  if (to.id === 'tex' || to.id === 'beamer') groups.push({ title: 'Page', controls: [...(to.id === 'tex' ? [select('paper', 'Paper', PAPER.slice(0, 2))] : []), range('margin', 'Margins', 25, 5, 60, { unit: 'mm' }), range('fontSize', 'Text size', 11, 10, 12, { unit: 'pt' })] })
   const structure: Control[] = [
-    toggle('toc', 'Table of contents', false),
-    range('tocDepth', 'Contents depth', 3, 1, 6, { when: (s) => s.toc }),
-    toggle('numberSections', 'Number headings', false),
+    ...(NO_TOC.has(to.id) ? [] : [toggle('toc', 'Table of contents', false), range('tocDepth', 'Contents depth', 3, 1, 6, { when: (s) => s.toc })]),
+    ...(NUMBERED.has(to.id) || page ? [toggle('numberSections', 'Number headings', false)] : []),
     select('shiftHeadings', 'Heading levels', [['0', 'Keep'], ['1', 'One smaller'], ['2', 'Two smaller'], ['-1', 'One larger']]),
   ]
   if (['html', 'slides', 'epub', 'epub2', 'docx', 'pdf', 'pptx'].includes(to.id) || page) structure.push(
@@ -132,8 +142,10 @@ function docGroups(to: Format): Group[] {
   )
   if (to.exts.includes('md')) structure.push(toggle('referenceLinks', 'Links as footnotes', false, { help: 'Moves web addresses to the end of the file.' }))
   groups.push({ title: 'Structure', controls: structure })
-  groups.push({ title: 'File details', controls: [words('title', 'Title', 'From the document'), words('author', 'Author', 'From the document'), words('lang', 'Language', 'en-GB')] })
-  return groups
+  groups.push({ title: 'File details', controls: [
+    ...(NO_TITLE.has(to.id) ? [] : [words('title', 'Title', 'From the document')]), ...(NO_TITLE.has(to.id) || to.id === 'rst' ? [] : [words('author', 'Author', 'From the document')]), ...(NO_LANG.has(to.id) ? [] : [words('lang', 'Language', 'en-GB')]),
+  ] })
+  return groups.filter((g) => g.controls.length)
 }
 
 const pageRange = words('pages', 'Pages', 'All, or 1-3, 5')
@@ -163,9 +175,10 @@ function dataGroups(from: Format, to: Format): Group[] {
     if (from.id === 'csv') read.push(select('inDelimiter', 'Separated by', [['auto', 'Work it out'], ['comma', 'Comma'], ['semicolon', 'Semicolon'], ['tab', 'Tab'], ['pipe', 'Pipe']]))
     else if (!['tsv', 'dbf', 'dif', 'slk'].includes(from.id)) read.push(
       choice('sheet', 'Sheets', [['all', 'All'], ['first', 'First'], ['named', 'By name']]),
-      words('sheetName', 'Sheet name', 'Sheet1', { when: (s) => s.sheet === 'named' }),
+      words('sheetName', 'Sheet name', 'First sheet', { when: (s) => s.sheet === 'named' }),
     )
-    read.push(toggle('header', 'First row is headings', true, { when: () => to.engine === 'data' }), toggle('typed', 'Recognize numbers and dates', true, { help: 'Turn off to keep codes like 00123 as they are.' }))
+    if (to.engine === 'data') read.push(toggle('header', 'First row is headings', true))
+    if (to.family === 'data' && (to.engine === 'data' || ['csv', 'tsv'].includes(from.id))) read.push(toggle('typed', 'Recognize numbers and dates', true, { help: 'Turn off to keep codes like 00123 as they are.' }))
   }
   if (read.length) groups.push({ title: 'Reading', controls: read })
   const write: Control[] = []
@@ -216,7 +229,7 @@ const picture: Control[] = [
   toggle('denoise', 'Reduce grain', false),
 ]
 
-function mediaGroups(to: Format): Group[] {
+function mediaGroups(from: Format, to: Format): Group[] {
   if (to.engine === 'subs') return [{ title: 'Track', controls: [num('track', 'Subtitle track', 50, { def: 1, min: 1 })] }]
   if (to.family === 'video') {
     const [video, audio] = VIDEO_CODECS[to.id]
@@ -227,7 +240,7 @@ function mediaGroups(to: Format): Group[] {
           select('videoCodec', 'Codec', [...named(video), ['copy', 'Keep original (instant)']], { help: 'Keeping the original changes only the container.' }),
           range('quality', 'Quality', 75, 1, 100, { unit: '%', when: (s) => encodes(s) && !s.targetMB }),
           num('targetMB', 'Keep under', 2000, { unit: 'MB', empty: 'No limit', when: encodes }),
-          choice('pace', 'Encoding', [['fast', 'Fast'], ['balanced', 'Balanced'], ['small', 'Smallest']], { when: encodes }),
+          choice('pace', 'Encoding', [['fast', 'Fast'], ['balanced', 'Balanced'], ['small', 'Smallest']], { when: (s) => encodes(s) && ['h264', 'vp9', 'vp8'].includes(s.videoCodec) }),
         ],
       },
       { title: 'Picture', controls: picture.map((c) => ({ ...c, when: encodes })) },
@@ -274,31 +287,36 @@ function mediaGroups(to: Format): Group[] {
     },
     clip,
     { title: 'Sound', controls: sound([range('bass', 'Bass', 0, -20, 20, { unit: 'dB' }), range('treble', 'Treble', 0, -20, 20, { unit: 'dB' }), toggle('trimSilence', 'Cut silence at the start', false), range('fadeIn', 'Fade in', 0, 0, 10, { step: 0.5, unit: 's' }), range('fadeOut', 'Fade out', 0, 0, 10, { step: 0.5, unit: 's' })]) },
-    { title: 'File details', controls: [toggle('stripMeta', 'Remove metadata', false, { help: 'Title, artist and album.' }), ...(['mp3', 'm4a', 'flac'].includes(to.id) ? [toggle('keepCover', 'Keep cover art', true)] : [])] },
+    { title: 'File details', controls: [toggle('stripMeta', 'Remove metadata', false, { help: 'Title, artist and album.' }), ...(['mp3', 'm4a', 'flac'].includes(to.id) && ['mp3', 'm4a', 'flac'].includes(from.id) ? [toggle('keepCover', 'Keep cover art', true)] : [])] },
   ]
 }
 
 export function groupsFor(from: Format, to: Format): Group[] {
-  if (from.engine === 'media' && from.family !== 'image') return mediaGroups(to)
+  if (from.engine === 'media' && from.family !== 'image') return mediaGroups(from, to)
   if (from.family === 'image') {
-    if (to.family === 'video' || to.id === 'apng') return mediaGroups(to).filter((g) => g.title !== 'Sound')
-    if (to.id === 'pdf') return [PICTURE_PAGE, ...imageGroups(from, format('png')).filter((g) => g.title !== 'Output' && g.title !== 'File details')]
+    if (to.family === 'video' || to.id === 'apng') return mediaGroups(from, to).filter((g) => g.title !== 'Sound').map((g) => ({ ...g, controls: g.controls.filter((c) => c.key !== 'stripMeta') }))
+    if (to.id === 'pdf') return [{ ...PICTURE_PAGE, controls: PICTURE_PAGE.controls.filter((c) => c.key !== 'quality' || ['jpg', 'heic'].includes(from.id)) }, ...imageGroups(from, format('png')).filter((g) => g.title !== 'Output' && g.title !== 'File details')]
     if (to.family === 'document') return [{ title: 'File details', controls: [words('title', 'Title', 'File name'), words('author', 'Author')] }]
     return imageGroups(from, to)
   }
   if (from.engine === 'pdf') {
     if (to.id === 'pdf') return [PDF_FILE]
     if (to.family === 'image') return [pdfToImage, ...imageGroups(from, to)]
-    return [{ title: 'Reading', controls: [pageRange, toggle('joinLines', 'Join broken lines', true, { help: 'Rebuilds paragraphs from the lines on the page.' })] }, ...docGroups(to)]
+    return [{ title: 'Reading', controls: [pageRange, toggle('joinLines', 'Join broken lines', true, { help: 'Rebuilds paragraphs from the lines on the page.' })] }, ...docGroups(to).map((g) => ({ ...g, controls: g.controls.filter((c) => c.key !== 'highlight') }))]
   }
   if (from.engine === 'doc') {
     if (to.family === 'data') return [{ title: 'Tables', controls: [choice('sheet', 'Tables', [['all', 'All'], ['first', 'First']])] }, ...dataGroups(from, to)]
     if (to.family === 'image') return [...docGroups(to), pdfToImage, ...imageGroups(from, to).filter((g) => g.title === 'Output')]
     return docGroups(to)
   }
-  if (from.engine === 'sheet' || from.engine === 'data') return to.family === 'document' ? [...dataGroups(from, to), ...docGroups(to)] : dataGroups(from, to)
+  if (from.engine === 'sheet' || from.engine === 'data') {
+    if (to.family !== 'document') return dataGroups(from, to)
+    // The page holds only tables, so settings for running text would do nothing.
+    const prose = ['lineHeight', 'justify', 'linkColor']
+    return [...dataGroups(from, to), ...docGroups(to).filter((g) => g.title !== 'Structure').map((g) => ({ ...g, controls: g.controls.filter((c) => !prose.includes(c.key)) }))]
+  }
   if (from.engine === 'subs') return [{ title: 'Timing', controls: [range('shift', 'Shift', 0, -60, 60, { step: 0.1, unit: 's', help: 'Moves every line earlier or later.' })] }]
-  if (from.engine === 'archive') return [{ title: 'Password', controls: [{ type: 'password', key: 'openWith', label: 'To open', def: '', placeholder: 'If it is locked' }, ...(to.id === 'zip' ? [{ type: 'password', key: 'password', label: 'Lock with password', def: '', placeholder: 'None' } as Control] : [])] }]
+  if (from.engine === 'archive') return [{ title: 'Password', controls: [{ type: 'password', key: 'openWith', label: 'To open', def: '', placeholder: 'If it is locked' }, ...(to.id === 'zip' ? [{ type: 'password', key: 'password', label: 'Lock with password', def: '', placeholder: 'None', help: 'Uses AES-256. Some older unzip tools can’t open it.' } as Control] : [])] }]
   return []
 }
 

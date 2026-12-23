@@ -1,0 +1,57 @@
+import { useId, useState } from 'react'
+import type { Control, Settings } from '../settings'
+import { Icon, Tabs } from './motion'
+
+export const clock = (t: number) => { const m = Math.floor(t / 60); return `${m}:${(t % 60).toFixed(1).padStart(4, '0')}` }
+function seconds(text: string) {
+  const parts = text.trim().split(':').map(Number)
+  return parts.some((n) => Number.isNaN(n) || n < 0) ? null : parts.reduce((a, b) => a * 60 + b, 0)
+}
+
+function TimeField({ id, value, onChange, playhead }: { id: string; value: number; onChange: (v: number) => void; playhead?: () => number }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => { if (draft !== null) { const t = seconds(draft); if (t !== null) onChange(t); setDraft(null) } }
+  return (
+    <span className="time">
+      {playhead && <button type="button" className="small-button" onClick={() => onChange(Math.round(playhead() * 10) / 10)}>Use player time</button>}
+      <input id={id} className="field number" inputMode="text" value={draft ?? clock(value)} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit() }} />
+    </span>
+  )
+}
+
+export function Field({ control: c, value, onChange, playhead }: { control: Control; value: any; onChange: (v: unknown) => void; playhead?: () => number }) {
+  const id = useId()
+  const label = <label htmlFor={id} className="row-label">{c.label}{c.help && <small id={`${id}-help`}>{c.help}</small>}</label>
+  const about = c.help ? `${id}-help` : undefined
+
+  if (c.type === 'switch') return <div className="row">{label}<input id={id} className="switch" type="checkbox" role="switch" checked={!!value} aria-describedby={about} onChange={(e) => onChange(e.target.checked)} /></div>
+  if (c.type === 'choice') return <div className="row row-wrap"><span className="row-label">{c.label}{c.help && <small>{c.help}</small>}</span><Tabs items={c.options} value={value} onChange={onChange} label={c.label} /></div>
+  if (c.type === 'select') return (
+    <div className="row">{label}
+      <span className="select"><select id={id} value={value} aria-describedby={about} onChange={(e) => onChange(e.target.value)}>{c.options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><Icon name="chevron" size={16} /></span>
+    </div>
+  )
+  if (c.type === 'range') {
+    const show = `${c.step && c.step < 1 ? Number(value).toFixed(c.step < 0.1 ? 2 : 1) : value}${c.unit ? (/^[%°×]/.test(c.unit) ? c.unit : ` ${c.unit}`) : ''}`
+    return (
+      <div className="row row-range">
+        {label}
+        <button type="button" className="value" onClick={() => onChange(c.def)} disabled={value === c.def} aria-label={`${show}. Reset ${c.label} to ${c.def}`} title={value === c.def ? undefined : 'Reset'}>{show}</button>
+        <input id={id} type="range" min={c.min} max={c.max} step={c.step ?? 1} value={value} aria-valuetext={show} aria-describedby={about} onChange={(e) => onChange(Number(e.target.value))}
+          ref={(el) => { el?.style.setProperty('--at', `${((value - c.min) / (c.max - c.min)) * 100}%`) }} />
+      </div>
+    )
+  }
+  if (c.type === 'number') return (
+    <div className="row">{label}
+      <span className="unit"><input id={id} className="field number" type="number" min={c.min} max={c.max} value={value || ''} placeholder={c.empty} aria-describedby={about}
+        onChange={(e) => onChange(e.target.value === '' ? c.min : Math.min(c.max, Math.max(0, Number(e.target.value))))} />{c.unit && <span>{c.unit}</span>}</span>
+    </div>
+  )
+  if (c.type === 'color') return <div className="row">{label}<input id={id} type="color" value={value} onChange={(e) => onChange(e.target.value)} /></div>
+  if (c.type === 'time') return <div className="row">{label}<TimeField id={id} value={value} onChange={onChange} playhead={playhead} /></div>
+  if (c.type !== 'text' && c.type !== 'password') return null
+  return <div className="row">{label}<input id={id} className="field" type={c.type} value={value} placeholder={c.placeholder} aria-describedby={about} autoComplete={c.type === 'password' ? 'new-password' : 'off'} onChange={(e) => onChange(e.target.value)} /></div>
+}
+
+export const visible = (c: Control, s: Settings) => !c.when || c.when(s)

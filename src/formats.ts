@@ -285,7 +285,7 @@ export function canConvert(from: Format, to: Format): boolean {
   const picture = from.family === 'image'
   if (picture) {
     if (from.id === 'apng') return to.family === 'image' || to.family === 'video' || HOLDS_PICTURE.has(to.id)
-    if (to.id === 'apng') return RASTER_ANIMATED.has(from.id)
+    if (to.id === 'apng') return RASTER_ANIMATED.has(from.id) && from.id !== 'mng'
     if (to.family === 'image') return true
     if (to.family === 'video') return RASTER_ANIMATED.has(from.id)
     return HOLDS_PICTURE.has(to.id)

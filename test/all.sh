@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs everything the proof reports. Takes several minutes: sh test/all.sh
+set -e
+npm run build
+node test/seeds.mjs
+node test/matrix.mjs samples
+node test/rich.mjs
+rm -rf test/out/parts test/out/settings test/out/ui
+for g in data 'image>image' 'image>document,document>data' 'document>document' 'video,audio,archive,font,image>video'; do node test/matrix.mjs "$g"; done
+node test/matrix.mjs 'document>image' 1 2
+node test/matrix.mjs 'document>image' 2 2
+seq 0 9 | xargs -P 4 -I{} node test/settings.mjs {} 10
+for s in looks motion flows edits offline; do node test/ui.mjs $s; done
+node test/speed.mjs
+node test/proof.mjs

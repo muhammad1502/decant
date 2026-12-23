@@ -1,0 +1,94 @@
+// Writes PROOF.md from the saved test results, so no number in it is typed by hand: node test/proof.mjs
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'vite'
+const read = (d) => readdirSync('test/out/' + d).map((f) => JSON.parse(readFileSync(`test/out/${d}/${f}`)))
+const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', logLevel: 'error' })
+const { FORMATS, pairs, format, targetsFor } = await server.ssrLoadModule('/src/formats.ts')
+const { groupsFor } = await server.ssrLoadModule('/src/settings.ts')
+const offered = pairs().map(([a, b]) => `${a.id}>${b.id}`)
+const labels = new Set(), counts = []
+for (const [a, b] of pairs()) { const c = groupsFor(a, b).flatMap((g) => g.controls); counts.push(c.length); for (const x of c) labels.add(x.key) }
+
+const run = new Map(read('parts').flatMap((p) => p.results).map((r) => [`${r.from}>${r.to}`, r]))
+const tested = offered.filter((k) => run.has(k)), passed = tested.filter((k) => run.get(k).ok), failed = tested.filter((k) => !run.get(k).ok)
+const untested = offered.filter((k) => !run.has(k))
+const silent = [...new Set(untested.map((k) => k.split('>')[0]))]
+const settings = read('settings').flat().filter((x) => x.key !== '-')
+const works = new Set(settings.filter((x) => x.changed).map((x) => x.key)), seen = new Set(settings.map((x) => x.key))
+const values = settings.reduce((n, x) => n + (x.tried ?? 0), 0), errors = settings.reduce((n, x) => n + (x.errors?.length ?? 0), 0)
+const ui = read('ui').flat().filter((r) => !['frames', 'error wording'].includes(r.name))
+const frames = read('ui').flat().find((r) => r.name === 'frames')?.detail
+const speed = JSON.parse(readFileSync('test/out/speed.json'))
+const n = (v) => v.toLocaleString('en-US')
+const ratio = (a, b) => { const r = a / b; return `${r >= 10 ? Math.floor(r) : r.toFixed(1)}x` }
+// Counted by hand from plainframe's web app: 9 picture formats it can redraw, 4 it can write, and the choices on its settings sheet.
+const BASE = { read: 9, write: 4, pairs: 36, settings: 12 }
+const row = (what, base, now) => `| ${what} | ${n(base)} | ${n(now)} | ${ratio(now, base)} | ${now / base >= 100 ? 'Yes' : '**No**'} |`
+const readable = FORMATS.filter((f) => f.read).length, writable = FORMATS.filter((f) => f.write).length
+
+writeFileSync('PROOF.md', `# Was 100x reached?
+
+**Only for conversions.** Decant passes ${ratio(passed.length, BASE.pairs)} as many conversions as plainframe offers. Formats and settings grew far less than 100x, and "100x more premium" is an opinion that no test can prove.
+
+The baseline is [plainframe](https://github.com/muhammad1502/plainframe), an earlier project with a different main job: it removes metadata and only converts between picture formats along the way. A comparison with a dedicated converter would give much smaller numbers.
+
+This page is written by \`test/proof.mjs\` from saved test results. To check it, run \`sh test/all.sh\`.
+
+## Compared with plainframe
+
+| | plainframe | Decant | Ratio | 100x? |
+|---|---|---|---|---|
+${row('Conversions that passed a test', BASE.pairs, passed.length)}
+${row('Formats it can open', BASE.read, readable)}
+${row('Formats it can save', BASE.write, writable)}
+${row('Different settings', BASE.settings, labels.size)}
+| Quality, polish and feel | | | Not measurable | **Not proven** |
+
+The conversion count multiplies formats by formats, so it grows much faster than the number of formats. ${n(writable)} saved formats is the plainer measure of what was added.
+
+## Conversions
+
+- Offered: ${n(offered.length)}
+- Run in Chrome with a real file: ${n(tested.length)}
+- Passed: ${n(passed.length)}
+- Failed: ${n(failed.length)}${failed.length ? ` (${failed.slice(0, 30).join(', ')}${failed.length > 30 ? ', and more' : ''})` : ''}
+- Never run: ${n(untested.length)}, because there was no sample file for: ${silent.map((id) => format(id).label).join(', ') || 'none'}
+
+Passing means the file was made, is not empty, and starts with the right signature for its format. Text formats must also still contain words from the original. It does not mean every result was compared by eye, and the samples are small and simple. A complicated Word document or spreadsheet will lose some of its layout.
+
+${n(run.size ? [...run.values()].filter((r) => format(r.from).read).map((r) => r.from).filter((v, i, a) => a.indexOf(v) === i).length : 0)} formats were read. Many of those samples were written by Decant itself, so files from other programs may contain things these tests never met.
+
+## Settings
+
+- Different settings: ${labels.size}. One conversion shows between ${Math.min(...counts)} and ${Math.max(...counts)} of them.
+- Tested: ${seen.size} different settings, in ${n(settings.length)} places across ${new Set(settings.map((x) => x.pair)).size} conversions, with ${n(values)} values tried
+- Errors: ${errors}
+- Shown to change the result in at least one conversion: ${works.size} of ${seen.size}
+- Tested with no visible change: ${[...seen].filter((k) => !works.has(k)).join(', ') || 'none'}
+- Not tested: ${[...labels].filter((k) => !seen.has(k)).join(', ') || 'none'}
+
+## Interface
+
+- Checks passed: ${ui.filter((r) => r.ok).length} of ${ui.length}, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all ten transitions, downloads, errors, stopping, and working offline.
+- Accessibility: axe reported ${ui.filter((r) => /axe/.test(r.name) && !r.ok).length} pages with problems out of ${ui.filter((r) => /axe/.test(r.name)).length}. No screen reader user has tried it.
+- Frames: ${frames}. Measured on one fast desktop, so a phone will be lower.
+- Requests to other servers during the tests: ${ui.some((r) => /left the device/.test(r.name) && r.ok) ? 'none' : 'see the failed check'}
+
+## Speed
+
+First page: ${n(Math.round(speed.load / 1000))} KB before compression, drawn after ${speed.paint} ms from a local server.
+
+| Conversion | First time | After that |
+|---|---|---|
+${speed.rows.map((r) => `| ${r.label} | ${(r.first / 1000).toFixed(1)} s | ${(r.next / 1000).toFixed(1)} s |`).join('\n')}
+
+These were not compared with another app. On a real connection the first use also downloads the converter, which is 16 to 91 MB before compression.
+
+## Not tested at all
+
+- Safari, Firefox, and real phones. Everything here ran in desktop Chrome.
+- Files near the 2 GB limit, and long videos
+- Whether anyone finds it easier, faster or nicer than another converter
+`)
+console.log(readFileSync('PROOF.md', 'utf8'))
+process.exit(0)

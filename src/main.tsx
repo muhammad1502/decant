@@ -1,0 +1,66 @@
+import '@fontsource-variable/inter/index.css'
+import '@fontsource-variable/jetbrains-mono/index.css'
+import './styles/app.css'
+import { createRoot } from 'react-dom/client'
+import { useEffect, useState } from 'react'
+import { DropVeil, Hero, useFilePicker } from './ui/hero'
+import { ActionBar, Queue } from './ui/queue'
+import { FormatsList } from './ui/formats-list'
+import { Sheet } from './ui/sheet'
+import { Icon, ThemeButton } from './ui/motion'
+import { useStore } from './ui/store'
+
+const REPO = 'https://github.com/muhammad1502/decant'
+/** Read from the page, so the quote is the rule the browser is really following. */
+const rule = document.querySelector<HTMLMetaElement>('meta[http-equiv="Content-Security-Policy"]')?.content.split('; ').find((r) => r.startsWith('connect-src')) ?? "connect-src 'self' blob:"
+
+function App() {
+  const { jobs, toast, toastKey } = useStore()
+  const [open, setOpen] = useState<string | null>(null)
+  const picker = useFilePicker()
+  const busy = jobs.some((j) => j.status === 'working')
+  useEffect(() => {
+    if (!busy) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy])
+
+  return (
+    <>
+      <a className="skip-link" href="#main">Skip to content</a>
+      <header className="nav"><nav aria-label="Main">
+        <a className="brand" href="./" aria-label="Decant, home"><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect className="mark-a" x="3" y="3" width="12" height="26" rx="6" /><rect className="mark-b" x="17" y="3" width="12" height="26" rx="6" /></svg><span>Decant</span></a>
+        <div className="nav-links"><a href="#formats">Formats</a><a href="#privacy">Privacy</a><a className="icon-button" href={REPO} target="_blank" rel="noopener noreferrer" aria-label="Source code on GitHub, opens in a new tab"><Icon name="github" /></a><ThemeButton /></div>
+      </nav></header>
+      <main id="main" tabIndex={-1}>
+        <Hero open={picker.open} compact={jobs.length > 0} />
+        {picker.element}
+        {jobs.length > 0 && <Queue onOpen={setOpen} />}
+        <FormatsList />
+        <section className="block" id="privacy" aria-labelledby="privacy-title">
+          <h2 id="privacy-title">Your files stay here</h2>
+          <figure className="quote">
+            <blockquote><code>“{rule}”</code></blockquote>
+            <figcaption>This rule is written into the page. It tells your browser to refuse any connection to another server, so a file can’t leave even by mistake.</figcaption>
+          </figure>
+          <dl className="facts">
+            <div><dt>Offline</dt><dd>Each converter is saved the first time you use it. After that it works with no connection.</dd></div>
+            <div><dt>First use</dt><dd>Converters are full programs, so the first conversion of each kind downloads 16 to 91 MB.</dd></div>
+            <div><dt>Tracking</dt><dd>No accounts, cookies or analytics. Your theme and favorites are stored in this browser.</dd></div>
+            <div><dt>Limits</dt><dd>Files up to about 2 GB. Long videos are slower here than in a desktop app.</dd></div>
+          </dl>
+        </section>
+      </main>
+      <footer className="footer"><p>Built on ImageMagick, FFmpeg, pandoc, Typst, PDF.js, SheetJS and libarchive.</p><p>Free software under the <a href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GPL<span className="visually-hidden">, opens in a new tab</span></a>.</p></footer>
+      {jobs.length > 0 && <ActionBar />}
+      {open && <Sheet id={open} onClose={() => setOpen(null)} />}
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><clipPath id="heart"><path d="M12 20.3 4.3 12.7a4.9 4.9 0 0 1 6.9-6.9l.8.8.8-.8a4.9 4.9 0 0 1 6.9 6.9Z" /></clipPath></svg>
+      <DropVeil />
+      <div className="toast" role="status" aria-live="polite" data-on={toast ? '' : undefined} key={toastKey}>{toast}</div>
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {})

@@ -1,5 +1,5 @@
 import {
-  AlphaAction, ColorSpace, Density, DensityUnit, DitherMethod, FilterType, Gravity, ImageMagick, MagickColor, MagickFormat,
+  AlphaAction, ColorProfile, ColorSpace, Density, DensityUnit, DitherMethod, FilterType, Gravity, ImageMagick, MagickColor, MagickFormat,
   MagickGeometry, MagickReadSettings, Percentage, QuantizeSettings, initializeImageMagick,
   type IMagickImage, type IMagickImageCollection,
 } from '@imagemagick/magick-wasm'
@@ -67,9 +67,16 @@ function finish(img: IMagickImage, out: string, s: Settings) {
   if (img.colorSpace === ColorSpace.CMYK && !['PSD', 'PSB', 'TIFF', 'EPS', 'PS', 'MIFF'].includes(out)) img.colorSpace = ColorSpace.sRGB
   if (s.dpi) img.density = new Density(s.dpi, DensityUnit.PixelsPerInch)
   if (s.stripMeta) {
-    const profile = s.keepProfile ? img.getColorProfile() : null
+    // The profile is read from memory that strip() frees, so it is copied first.
+    const found = s.keepProfile ? img.getColorProfile() : null
+    const profile = found && new ColorProfile(found.data.slice())
     img.strip()
+    // Camera details also live on as plain fields, which some formats write out again.
+    for (const name of [...img.attributeNames]) if (/^(exif|xmp|iptc|8bim|comment|caption|label|date|software|artist|copyright|author|title|description|gps)/i.test(name)) img.removeAttribute(name)
     if (profile) img.setProfile(profile)
+    // Stripping also tells the PNG writer to leave out color and size details. Only the private ones should go.
+    // It writes no color profile at all unless one kind of text chunk is allowed, so zTXt is let through here and removed from the finished file.
+    if (out === 'PNG') img.setArtifact('png:exclude-chunk', s.keepProfile ? 'date,eXIf,iTXt,tEXt' : 'date,eXIf,iTXt,tEXt,zTXt,iCCP')
   }
   if (out === 'ICO' || out === 'CUR') {
     if (img.width !== img.height || img.width > 256) {
@@ -107,6 +114,19 @@ function finish(img: IMagickImage, out: string, s: Settings) {
   if (out === 'JXL') { if (s.lossless) img.quality = 100; set('jxl:effort', String(Math.max(1, Math.min(7, s.effort)))) }
 }
 
+/** Drops every PNG chunk that can hold words or dates. */
+function withoutText(png: Uint8Array): Uint8Array {
+  const view = new DataView(png.buffer)
+  let end = 8
+  for (let i = 8; i < png.length;) {
+    const size = 12 + view.getUint32(i)
+    const kind = String.fromCharCode(...png.subarray(i + 4, i + 8))
+    if (!['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(kind)) { png.copyWithin(end, i, i + size); end += size }
+    i += size
+  }
+  return png.slice(0, end)
+}
+
 export interface ImageJob { bytes: Uint8Array; from: string; to: string; settings: Settings }
 
 export async function convertImage(job: ImageJob, stage: Stage): Promise<Uint8Array> {
@@ -140,6 +160,7 @@ export async function convertImage(job: ImageJob, stage: Stage): Promise<Uint8Ar
       }
       const copy = (d: Uint8Array) => {
         const file = new Uint8Array(d)
+        if (to === 'PNG' && s.stripMeta) return withoutText(file)
         // The engine labels cursors as icons. Type 2 is a cursor, and bytes 10 to 13 hold its hotspot.
         if (to === 'CUR') { file[2] = 2; file.fill(0, 10, 14) }
         return file

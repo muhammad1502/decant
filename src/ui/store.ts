@@ -1,0 +1,182 @@
+import { useSyncExternalStore } from 'react'
+import { zip } from 'fflate'
+import { canConvert, candidates, defaultTarget, format, type Format } from '../formats'
+import { defaultsFor, groupsFor, type Settings } from '../settings'
+import { convert, type Output } from '../convert'
+
+export interface Job {
+  id: string
+  file: File
+  from: Format
+  /** Other formats the file extension could mean. */
+  readings: Format[]
+  to: Format
+  settings: Settings
+  status: 'ready' | 'working' | 'done' | 'error'
+  stage: string
+  progress: number
+  outputs: Output[]
+  notes: string[]
+  error: string
+}
+
+interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; toast: string; toastKey: number }
+
+const read = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? '') as T } catch { return fallback } }
+let state: State = { jobs: [], favourites: read('favourites', []), join: false, joined: null, toast: '', toastKey: 0 }
+const listeners = new Set<() => void>()
+const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()) }
+export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
+
+const running = new Map<string, AbortController>()
+const patch = (id: string, change: Partial<Job>) => set({ jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...change } : j)) })
+const fresh = { status: 'ready' as const, stage: '', progress: 0, outputs: [], notes: [], error: '' }
+
+let toastTimer = 0
+export function toast(text: string) {
+  clearTimeout(toastTimer)
+  set({ toast: text, toastKey: state.toastKey + 1 })
+  toastTimer = window.setTimeout(() => set({ toast: '' }), Math.max(4000, text.length * 70))
+}
+
+const OLD_OFFICE: Record<string, string> = { doc: 'Word 97 to 2004 files (.doc) can’t be read. Save it as .docx first.', ppt: 'PowerPoint 97 to 2004 files (.ppt) can’t be read. Save it as .pptx first.', pages: 'Apple Pages files can’t be read. Export it as Word or PDF first.', key: 'Keynote files can’t be read. Export it as PowerPoint or PDF first.' }
+
+export function addFiles(files: Iterable<File>, wanted?: string) {
+  const jobs: Job[] = []
+  const refused: string[] = []
+  for (const file of files) {
+    const readings = candidates(file.name)
+    const from = readings[0]
+    if (!from) { refused.push(file.name); continue }
+    const target = format(wanted && canReach(from, wanted) ? wanted : preferred(from))
+    jobs.push({ id: crypto.randomUUID(), file, from, readings, to: target, settings: defaultsFor(from, target), ...fresh })
+  }
+  if (jobs.length) set({ jobs: [...state.jobs, ...jobs], joined: null })
+  if (refused.length) {
+    const ext = refused[0].split('.').pop()!.toLowerCase()
+    toast(refused.length > 1 ? `${refused.length} files were skipped, because Decant can’t read their formats.` : OLD_OFFICE[ext] ?? `“${refused[0]}” was skipped, because Decant can’t read .${ext} files.`)
+  }
+  return jobs
+}
+
+const canReach = (from: Format, to: string) => canConvert(from, format(to))
+const preferred = (from: Format) => state.favourites.find((id) => id !== from.id && format(id) && format(id).family === from.family && canReach(from, id)) ?? defaultTarget(from)
+
+export function removeJob(id: string) { running.get(id)?.abort(new Error('Removed')); set({ jobs: state.jobs.filter((j) => j.id !== id), joined: null }) }
+export function clearJobs() { running.forEach((c) => c.abort(new Error('Removed'))); set({ jobs: [], joined: null, join: false }) }
+export function moveJob(id: string, to: number) {
+  const jobs = state.jobs.filter((j) => j.id !== id)
+  jobs.splice(Math.max(0, Math.min(jobs.length, to)), 0, state.jobs.find((j) => j.id === id)!)
+  set({ jobs, joined: null })
+}
+export function setTarget(id: string, to: string) {
+  const j = state.jobs.find((x) => x.id === id)!
+  patch(id, { ...fresh, to: format(to), settings: defaultsFor(j.from, format(to)) })
+  set({ joined: null })
+}
+export function setReading(id: string, from: string) {
+  const j = state.jobs.find((x) => x.id === id)!
+  const f = format(from)
+  const to = canConvert(f, j.to) ? j.to : format(defaultTarget(f))
+  patch(id, { ...fresh, from: f, to, settings: defaultsFor(f, to) })
+}
+export function setAllTargets(to: string) {
+  set({ joined: null, jobs: state.jobs.map((j) => (canReach(j.from, to) && j.to.id !== to ? { ...j, ...fresh, to: format(to), settings: defaultsFor(j.from, format(to)) } : j)) })
+}
+export function setSettings(id: string, settings: Settings) { patch(id, { ...fresh, settings }); set({ joined: null }) }
+/** Copies settings to every file going to the same format. Returns how many changed. */
+export function shareSettings(id: string) {
+  const src = state.jobs.find((j) => j.id === id)!
+  let count = 0
+  set({
+    joined: null,
+    jobs: state.jobs.map((j) => {
+      if (j.id === id || j.to.id !== src.to.id || j.from.family !== src.from.family) return j
+      count++
+      const own = new Set(groupsFor(j.from, j.to).flatMap((g) => g.controls.map((c) => c.key)))
+      return { ...j, ...fresh, settings: { ...j.settings, ...Object.fromEntries(Object.entries(src.settings).filter(([k]) => own.has(k))) } }
+    }),
+  })
+  return count
+}
+export function toggleFavourite(id: string) {
+  const favourites = state.favourites.includes(id) ? state.favourites.filter((f) => f !== id) : [...state.favourites, id]
+  try { localStorage.setItem('favourites', JSON.stringify(favourites)) } catch { /* private window */ }
+  set({ favourites })
+}
+export const setJoin = (join: boolean) => set({ join, joined: null })
+
+async function runJob(id: string) {
+  const job = state.jobs.find((j) => j.id === id)
+  if (!job) return
+  const control = new AbortController()
+  running.set(id, control)
+  patch(id, { ...fresh, status: 'working', stage: 'Waiting' })
+  let shown = 0
+  try {
+    const r = await convert(job.file, job.from, job.to, job.settings, (stage, fraction = 0) => {
+      // Progress arrives far faster than anyone can see.
+      const now = performance.now()
+      if (now - shown < 50 && fraction && fraction < 1) return
+      shown = now
+      patch(id, { stage, progress: stage.startsWith('Loading') ? fraction * 0.3 : 0.3 + fraction * 0.65 })
+    }, control.signal)
+    patch(id, { status: 'done', progress: 1, stage: '', outputs: r.outputs, notes: r.notes })
+  } catch (e) {
+    if (control.signal.aborted) patch(id, fresh)
+    else patch(id, { status: 'error', progress: 0, stage: '', error: e instanceof Error ? e.message : String(e) })
+  } finally { if (running.get(id) === control) running.delete(id) }
+}
+
+export async function convertAll() {
+  const todo = state.jobs.filter((j) => j.status !== 'done' && j.status !== 'working').map((j) => j.id)
+  // Marked first, so the button and every row change together.
+  todo.forEach((id) => patch(id, { ...fresh, status: 'working', stage: 'Waiting' }))
+  const queue = [...todo]
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let id; (id = queue.shift());) if (state.jobs.find((j) => j.id === id)?.status === 'working') await runJob(id) }))
+  const pdfs = state.jobs.filter((j) => j.status === 'done' && j.to.id === 'pdf')
+  if (state.join && pdfs.length > 1 && pdfs.length === state.jobs.length) {
+    try {
+      const { joinPdfs } = await import('../engines/pdf')
+      const bytes = await joinPdfs(await Promise.all(pdfs.map(async (j) => new Uint8Array(await j.outputs[0].blob.arrayBuffer()))))
+      set({ joined: { name: 'Joined.pdf', blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), format: format('pdf') } })
+    } catch { toast('The PDFs could not be joined. Files locked with a password can’t be combined.') }
+  }
+}
+export const convertOne = (id: string) => runJob(id)
+export function stopAll() {
+  running.forEach((c) => c.abort(new Error('Stopped')))
+  set({ jobs: state.jobs.map((j) => (j.status === 'working' ? { ...j, ...fresh } : j)) })
+}
+
+export function save(blob: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name.split('/').pop()!
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
+
+export async function saveOutputs(outputs: Output[], name: string) {
+  if (outputs.length === 1) return save(outputs[0].blob, outputs[0].name)
+  const used = new Set<string>()
+  const files: Record<string, [Uint8Array, { level: 0 }]> = {}
+  for (const o of outputs) {
+    let n = o.name
+    for (let i = 2; used.has(n.toLowerCase()); i++) n = o.name.replace(/(\.[^.]+)?$/, ` (${i})$1`)
+    used.add(n.toLowerCase())
+    files[n] = [new Uint8Array(await o.blob.arrayBuffer()), { level: 0 }]
+  }
+  const bytes = await new Promise<Uint8Array>((ok, no) => zip(files, (e, d) => (e ? no(e) : ok(d))))
+  save(new Blob([bytes as BlobPart], { type: 'application/zip' }), `${name}.zip`)
+}
+
+export const allOutputs = () => (state.joined ? [state.joined] : state.jobs.flatMap((j) => j.outputs))
+
+export function bytes(n: number) {
+  if (n < 1000) return `${n} B`
+  const units = ['KB', 'MB', 'GB']
+  let v = n, i = -1
+  do { v /= 1000; i++ } while (v >= 999.5 && i < 2)
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`
+}

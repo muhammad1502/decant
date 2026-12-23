@@ -76,6 +76,14 @@ function videoQuality(encoder: string, s: Settings, length: number): string[] {
   return ['-q:v', String(Math.max(2, Math.round(31 - 29 * q)))]
 }
 
+/** Opus refuses more than 256 kbps a channel. Vorbis refuses many rates outright, but takes any quality step. */
+function bitrate(encoder: string, s: Settings, channels: number) {
+  if (!COMPRESSED.has(encoder)) return []
+  const each = Number(s.audioBitrate) / (channels || 2)
+  if (encoder === 'libvorbis') return ['-q:a', String(Math.max(0, Math.min(10, (each - 32) / 16)).toFixed(1))]
+  return ['-b:a', `${encoder === 'libopus' ? Math.min(256 * (channels || 2), Number(s.audioBitrate)) : s.audioBitrate}k`]
+}
+
 /** FFmpeg's arguments between the input and the output name. */
 export function mediaArgs(from: Format, to: Format, s: Settings, p: Probe): { input: string[]; output: string[]; ext: string; many: boolean } {
   const ext = to.exts[0]
@@ -93,7 +101,7 @@ export function mediaArgs(from: Format, to: Format, s: Settings, p: Probe): { in
     const f = pictureFilters(s, Number(s.height))
     if (to.id === 'jpg' || to.id === 'png') {
       const quality = to.id === 'jpg' ? ['-q:v', String(Math.max(2, Math.round(31 - 29 * (s.quality / 100)))), '-pix_fmt', 'yuvj420p'] : []
-      if (s.grab === 'every') return { input: [], output: ['-an', '-vf', [`fps=1/${s.interval}`, ...f].join(','), ...quality, '-f', 'image2'], ext, many: true }
+      if (s.grab === 'every') return { input: [], output: ['-an', '-vf', [`select='isnan(prev_selected_t)+gte(t-prev_selected_t,${s.interval})'`, ...f].join(','), '-fps_mode', 'vfr', ...quality, '-f', 'image2'], ext, many: true }
       if (p.duration && s.at >= p.duration) throw new Error('That frame is past the end of the video. Pick an earlier time.')
       return { input: s.at ? ['-ss', String(s.at)] : [], output: ['-an', ...(f.length ? ['-vf', f.join(',')] : []), '-frames:v', '1', ...quality, '-f', 'image2', '-update', '1'], ext, many: false }
     }
@@ -121,7 +129,7 @@ export function mediaArgs(from: Format, to: Format, s: Settings, p: Probe): { in
       input, ext, many: false,
       output: [
         '-map', '0:a:0', ...(cover ? ['-map', '0:v:0', '-c:v', 'copy', '-disposition:v:0', 'attached_pic'] : ['-vn']), ...meta, '-c:a', encoder,
-        ...(COMPRESSED.has(encoder) ? ['-b:a', `${s.audioBitrate}k`] : []),
+        ...bitrate(encoder, s, Number(s.channels) || p.channels),
         ...(s.bits === '24' && ['flac', 'alac', 'wavpack'].includes(encoder) ? ['-sample_fmt', encoder === 'flac' ? 's32' : 's32p', ...(encoder === 'flac' ? ['-bits_per_raw_sample', '24'] : [])] : []),
         ...(rate ? ['-ar', String(rate)] : []),
         // Naming the channel count also names the layout, which some files leave out and encoders insist on.
@@ -148,7 +156,7 @@ export function mediaArgs(from: Format, to: Format, s: Settings, p: Probe): { in
   const af = audioCopy ? [] : soundFilters(copy ? { ...s, fadeIn: 0, fadeOut: 0 } : s, length)
   const aenc = AUDIO_ENCODERS[s.audioCodec]
   const audio = s.mute || !p.hasAudio || from.family === 'image' ? ['-an'] : [
-    '-c:a', audioCopy ? 'copy' : aenc, ...(audioCopy || !p.channels ? [] : ['-ac', String(['wmav2', 'mp2', 'libmp3lame'].includes(aenc) ? Math.min(2, p.channels) : p.channels)]), ...(COMPRESSED.has(aenc) ? ['-b:a', `${s.audioBitrate}k`] : []),
+    '-c:a', audioCopy ? 'copy' : aenc, ...(audioCopy || !p.channels ? [] : ['-ac', String(['wmav2', 'mp2', 'libmp3lame'].includes(aenc) ? Math.min(2, p.channels) : p.channels)]), ...(audioCopy ? [] : bitrate(aenc, s, p.channels)),
     ...(audioCopy ? [] : aenc === 'libopus' || to.id === 'mxf' || s.normalize ? ['-ar', '48000'] : ['libmp3lame', 'mp2', 'ac3', 'wmav2'].includes(aenc) || to.id === 'flv' ? ['-ar', '44100'] : []),
     ...(af.length ? ['-af', af.join(',')] : []),
   ]
