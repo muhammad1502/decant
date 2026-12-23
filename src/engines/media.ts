@@ -1,0 +1,112 @@
+import { FFmpeg } from '@ffmpeg/ffmpeg'
+import coreUrl from '@ffmpeg/core?url'
+import wasmUrl from '@ffmpeg/core/wasm?url'
+import coreMtUrl from '@ffmpeg/core-mt?url'
+import wasmMtUrl from '@ffmpeg/core-mt/wasm?url'
+import type { Format } from '../formats'
+import type { Settings } from '../settings'
+import { mediaArgs, outputLength, type Probe } from './media-args'
+import type { Stage } from './fetch'
+
+let engine: FFmpeg | undefined
+let queue: Promise<unknown> = Promise.resolve()
+
+/** One film at a time: each already uses several cores. */
+export function exclusive<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.then(work, work)
+  queue = next.catch(() => {})
+  return next
+}
+
+async function load(stage: Stage) {
+  if (engine?.loaded) return engine
+  stage('Loading the video engine')
+  engine = new FFmpeg()
+  await engine.load(self.crossOriginIsolated
+    ? { coreURL: new URL(coreMtUrl, location.href).href, wasmURL: new URL(wasmMtUrl, location.href).href }
+    : { coreURL: new URL(coreUrl, location.href).href, wasmURL: new URL(wasmUrl, location.href).href })
+  return engine
+}
+
+const fraction = (r = '0/1') => { const [a, b] = r.split('/').map(Number); return b ? a / b : 0 }
+
+async function probe(ff: FFmpeg, path: string): Promise<Probe> {
+  await ff.ffprobe(['-v', 'error', '-show_format', '-show_streams', '-of', 'json', path, '-o', 'probe.json'])
+  const info = JSON.parse((await ff.readFile('probe.json', 'utf8')) as string)
+  const streams: Record<string, any>[] = info.streams ?? []
+  const cover = streams.some((s) => s.codec_type === 'video' && s.disposition?.attached_pic)
+  const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic)
+  const audio = streams.find((s) => s.codec_type === 'audio')
+  if (!streams.length) throw new Error('Nothing playable was found in this file. It may be damaged or cut short.')
+  return {
+    duration: Number(info.format?.duration) || Number(video?.duration ?? audio?.duration) || 0,
+    width: video?.width ?? 0, height: video?.height ?? 0, fps: fraction(video?.r_frame_rate),
+    hasVideo: !!video, hasAudio: !!audio, cover, sampleRate: Number(audio?.sample_rate) || 0, channels: audio?.channels ?? 0,
+    subtitles: streams.filter((s) => s.codec_type === 'subtitle').length,
+  }
+}
+
+function explain(log: string[]) {
+  const line = [...log].reverse().find((l) => /error|invalid|unsupported|not (currently )?supported|could not|incorrect/i.test(l) && !/Error (sending|submitting|opening output)|Conversion failed|Terminating|exit/i.test(l))
+  if (/not currently supported in container|codec not supported|Tag .* incompatible|Only .* supported/i.test(log.join('\n'))) return 'The original video or sound can’t be kept inside this format. Choose a codec instead of keeping the original.'
+  return `The file could not be converted. ${line?.replace(/^\[[^\]]*\]\s*/, '') ?? 'It may be damaged.'}`
+}
+
+export function convertMedia(file: Blob, from: Format, to: Format, s: Settings, stage: Stage, signal: AbortSignal): Promise<{ suffix: string; bytes: Uint8Array }[]> {
+  return exclusive(async () => {
+    signal.throwIfAborted()
+    const ff = await load(stage)
+    const log: string[] = []
+    let length = 0
+    const onLog = ({ message }: { message: string }) => { log.push(message); if (log.length > 200) log.shift() }
+    const onProgress = ({ time }: { time: number }) => { if (length) stage('Converting', Math.min(0.99, Math.max(0, time / 1e6 / length))) }
+    // Ending the worker is the only way to stop at once; the next film starts a new one.
+    const stop = () => { ff.terminate(); engine = undefined }
+    signal.addEventListener('abort', stop, { once: true })
+    ff.on('log', onLog)
+    ff.on('progress', onProgress)
+    const input = `in.${from.exts[0]}`
+    try {
+      stage('Reading')
+      await ff.writeFile(input, new Uint8Array(await file.arrayBuffer()))
+      const read = from.engine === 'subs' ? ['-f', from.reader] : []
+      if (from.engine === 'subs') {
+        const out = to.id === 'txt' ? 'out.srt' : `out.${to.exts[0]}`
+        const code = await ff.exec(['-y', ...(s.shift ? ['-itsoffset', String(s.shift)] : []), ...read, '-i', input, '-f', to.id === 'txt' ? 'srt' : to.writer, out])
+        if (code) throw new Error(explain(log))
+        return [{ suffix: '', bytes: await take(ff, out) }]
+      }
+      const p = await probe(ff, input)
+      const plan = mediaArgs(from, to, s, p)
+      length = to.engine === 'subs' ? p.duration : outputLength(s, p)
+      stage('Converting', 0)
+      const out = plan.many ? `out-%04d.${plan.ext}` : `out.${plan.ext}`
+      const code = await ff.exec(['-y', ...plan.input, '-i', input, ...plan.output, out])
+      if (code) throw new Error(explain(log))
+      if (!plan.many) return [{ suffix: '', bytes: await take(ff, out) }]
+      const names = (await ff.listDir('/')).filter((n) => !n.isDir && n.name.startsWith('out-')).map((n) => n.name).sort()
+      const all = []
+      for (const [i, n] of names.entries()) all.push({ suffix: ` ${i + 1}`, bytes: await take(ff, n) })
+      if (!all.length) throw new Error('No frames were saved. Try a shorter interval.')
+      return all
+    } catch (e) {
+      if (signal.aborted) throw signal.reason
+      if (/RuntimeError|crash|memory/i.test(String(e))) { stop(); throw new Error('The video engine ran out of memory. Try a shorter clip or a lower resolution.') }
+      throw e
+    } finally {
+      signal.removeEventListener('abort', stop)
+      if (engine === ff) {
+        ff.off('log', onLog)
+        ff.off('progress', onProgress)
+        await ff.deleteFile(input).catch(() => {})
+      }
+    }
+  })
+}
+
+async function take(ff: FFmpeg, path: string) {
+  const bytes = (await ff.readFile(path).catch(() => new Uint8Array())) as Uint8Array
+  await ff.deleteFile(path).catch(() => {})
+  if (!bytes.length) throw new Error('The converted file came out empty. The source may be damaged.')
+  return bytes
+}

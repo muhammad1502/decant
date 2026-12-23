@@ -1,0 +1,30 @@
+import { defineConfig, type Plugin } from 'vite'
+import react from '@vitejs/plugin-react'
+
+// Shared memory, which the multi-core video engine needs, is only allowed with these headers.
+const headers = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }
+
+const policy = [
+  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self'", "img-src 'self' blob: data:", "media-src 'self' blob:",
+  "font-src 'self' blob:", "connect-src 'self' blob:", "worker-src 'self' blob:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'",
+].join('; ')
+
+/** The policy goes in the page itself so it holds on any host. The dev server needs inline scripts, so it is left out there. */
+const contentPolicy: Plugin = {
+  name: 'content-policy',
+  apply: 'build',
+  transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' }],
+}
+
+export default defineConfig({
+  base: './',
+  plugins: [react(), contentPolicy],
+  worker: { format: 'es' },
+  build: { target: 'es2023', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
+  optimizeDeps: {
+    exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/core', '@ffmpeg/core-mt', '@myriaddreamin/typst-ts-web-compiler', 'pandoc-wasm'],
+    include: ['woff2-encoder', '@imagemagick/magick-wasm', 'xlsx', 'xlsx/dist/cpexcel.full.mjs', 'yaml', 'smol-toml', 'fast-xml-parser', 'fflate', '@bjorn3/browser_wasi_shim', 'pdfjs-dist', '@cantoo/pdf-lib', 'libarchive.js'],
+  },
+  server: { headers },
+  preview: { headers },
+})
