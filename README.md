@@ -1,6 +1,6 @@
 # Decant
 
-Converts documents, images, video, audio, spreadsheets, archives and fonts in your browser. Files are never uploaded: the converters run on your own device, and the page's content policy blocks every connection to another server. Every picture, PDF, video and sound can be held to an exact file size.
+Converts documents, images, video, audio, spreadsheets, archives and fonts in your browser. Files are never uploaded: the converters run on your own device, and the page's content policy blocks every connection to another server. Most pictures, PDFs, videos and sounds can be held under a file size you choose.
 
 ![A fan of file pictures beside the name Decant](public/og.png)
 
