@@ -1,5 +1,5 @@
 import {
-  AlphaAction, ColorProfile, ColorSpace, Density, DensityUnit, DitherMethod, FilterType, Gravity, ImageMagick, MagickColor, MagickFormat,
+  AlphaAction, ColorProfile, ColorSpace, Density, DensityUnit, DitherMethod, FilterType, Gravity, ImageMagick, NoiseType, MagickColor, MagickFormat,
   MagickGeometry, MagickReadSettings, Percentage, QuantizeSettings, initializeImageMagick,
   type IMagickImage, type IMagickImageCollection,
 } from '@imagemagick/magick-wasm'
@@ -30,6 +30,17 @@ function shape(img: IMagickImage, s: Settings) {
   if (Number(s.rotate)) { img.rotate(Number(s.rotate)); img.resetPage() }
   if (s.flipH) img.flop()
   if (s.flipV) img.flip()
+  if (s.fingerprint) {
+    // A turn of under a degree, cut back to the picture without its empty corners, a little smaller, with faint grain.
+    const { width: w, height: h } = img, turn = (0.35 + Math.random() * 0.45) * (Math.random() < 0.5 ? -1 : 1), a = Math.abs((turn * Math.PI) / 180)
+    const k = 1 / Math.max(Math.cos(a) + (h / w) * Math.sin(a), Math.cos(a) + (w / h) * Math.sin(a)), size = 0.985 + Math.random() * 0.01
+    img.rotate(turn); img.resetPage()
+    img.crop(Math.max(1, Math.floor(w * k) - 1), Math.max(1, Math.floor(h * k) - 1), Gravity.Center); img.resetPage()
+    const g = new MagickGeometry(Math.max(1, Math.round(w * size)), Math.max(1, Math.round(h * size)))
+    g.ignoreAspectRatio = true
+    img.resize(g)
+    img.addNoise(NoiseType.Gaussian, 0.05)
+  }
 
   const filter = FILTERS[s.filter] ?? FilterType.Lanczos
   if (s.resize === 'percent' && s.percent !== 100) {

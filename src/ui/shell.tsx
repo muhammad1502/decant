@@ -3,7 +3,7 @@ import { chooseTheme, Icon, savedTheme, Tabs, type Theme } from './motion'
 import { android } from './store'
 
 /** The app's three places, as Android and Apple both do it: always in the same spot, one tap apart. */
-export const PLACES = [['convert', 'Convert', 'convert'], ['formats', 'Formats', 'files'], ['settings', 'Settings', 'gear']] as const
+export const PLACES = [['convert', 'Convert', 'convert'], ['clean', 'Clean', 'eraser'], ['formats', 'Formats', 'files'], ['settings', 'Settings', 'gear']] as const
 export type Place = (typeof PLACES)[number][0]
 
 export function TabBar({ at, onGo }: { at: Place; onGo: (to: Place) => void }) {

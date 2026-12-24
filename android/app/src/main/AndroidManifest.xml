@@ -29,6 +29,19 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+        <!-- A second entry in the Share menu, for photos and videos only. MainActivity tells it by its name. -->
+        <activity-alias
+            android:name=".Clean"
+            android:targetActivity=".MainActivity"
+            android:exported="true">
+            <intent-filter android:label="@string/clean_here">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity-alias>
         <provider
             android:name=".SharedFiles"
             android:authorities="${applicationId}.shared"

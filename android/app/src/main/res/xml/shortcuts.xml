@@ -2,6 +2,15 @@
 <!-- The jobs people come for, on a long press of the icon. The end of each action is the format to make. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
+        android:shortcutId="clean"
+        android:icon="@drawable/shortcut_clean"
+        android:shortcutShortLabel="@string/clean">
+        <intent
+            android:action="decant.clean"
+            android:targetPackage="io.github.muhammad1502.decant"
+            android:targetClass="io.github.muhammad1502.decant.MainActivity" />
+    </shortcut>
+    <shortcut
         android:shortcutId="jpg_pdf"
         android:icon="@drawable/shortcut_jpg_pdf"
         android:shortcutShortLabel="@string/jpg_pdf">

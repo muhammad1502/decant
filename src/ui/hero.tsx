@@ -52,7 +52,7 @@ export function Hero({ open }: { open: (accept?: string, to?: string) => void })
 }
 
 /** Accepts files dropped or pasted anywhere on the page. */
-export function DropVeil() {
+export function DropVeil({ to }: { to?: string }) {
   const [over, setOver] = useState(false)
   const depth = useRef(0)
   useEffect(() => {
@@ -60,11 +60,11 @@ export function DropVeil() {
     const enter = (e: DragEvent) => { if (has(e)) { e.preventDefault(); depth.current++; setOver(true) } }
     const leave = (e: DragEvent) => { if (has(e) && --depth.current <= 0) { depth.current = 0; setOver(false) } }
     const drag = (e: DragEvent) => { if (has(e)) e.preventDefault() }
-    const drop = (e: DragEvent) => { if (!has(e)) return; e.preventDefault(); depth.current = 0; setOver(false); addFiles(e.dataTransfer!.files) }
-    const paste = (e: ClipboardEvent) => { if (e.clipboardData?.files.length) addFiles(e.clipboardData.files) }
+    const drop = (e: DragEvent) => { if (!has(e)) return; e.preventDefault(); depth.current = 0; setOver(false); addFiles(e.dataTransfer!.files, to) }
+    const paste = (e: ClipboardEvent) => { if (e.clipboardData?.files.length) addFiles(e.clipboardData.files, to) }
     const on: [string, EventListener][] = [['dragenter', enter as EventListener], ['dragleave', leave as EventListener], ['dragover', drag as EventListener], ['drop', drop as EventListener], ['paste', paste as EventListener]]
     on.forEach(([k, f]) => window.addEventListener(k, f))
     return () => on.forEach(([k, f]) => window.removeEventListener(k, f))
-  }, [])
+  }, [to])
   return <div className="veil" data-over={over || undefined} aria-hidden="true"><p>Drop to add</p></div>
 }

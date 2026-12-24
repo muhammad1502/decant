@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
             if (many != null) files.addAll(many);
         }
         CharSequence text = action.equals(Intent.ACTION_SEND) && files.isEmpty() ? intent.getCharSequenceExtra(Intent.EXTRA_TEXT) : null;
-        wanted = "";
+        wanted = intent.getComponent() != null && intent.getComponent().getClassName().endsWith(".Clean") ? "clean" : "";
         synchronized (received) {
             // Any app may send an intent. Only addresses that Android checks are read, never a path into this app's own folder.
             for (Uri file : files) if (file != null && "content".equals(file.getScheme())) received.add(file);

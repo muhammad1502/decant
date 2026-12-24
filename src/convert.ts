@@ -1,4 +1,4 @@
-import { format, type Format } from './formats'
+import { CLEANS_IN_PLACE, format, isClean, type Format } from './formats'
 import { run, warm } from './engines/pool'
 import { defaultsFor, type Settings } from './settings'
 import type { Stage } from './engines/fetch'
@@ -50,6 +50,21 @@ export function prepare(from: Format, to: Format, count = 1) {
 
 export async function convert(file: File, from: Format, to: Format, s: Settings, stage: Stage, signal: AbortSignal): Promise<Result> {
   if (!file.size) throw new Error('This file is empty.')
+  if (isClean(to)) {
+    // The file keeps its name and format: only the details inside it change.
+    stage('Cleaning')
+    const clean = await import('./clean')
+    const name = (ext: string) => (s.rename ? `${from.family === 'video' ? 'video' : 'photo'}-${crypto.randomUUID().slice(0, 8)}.${ext}` : `${stem(file.name)}.${ext}`)
+    if (CLEANS_IN_PLACE.has(from.id) && !s.redraw) {
+      const r = await clean.cleanFile(file, from.id, s)
+      return { outputs: [{ name: s.rename ? name(file.name.split('.').pop()!.toLowerCase()) : file.name, blob: r.blob, format: from }], notes: r.notes }
+    }
+    // Drawn again by the picture engine. What was chosen to stay is written into the new file.
+    const target = format(s.redrawTo !== 'same' ? s.redrawTo : ['jpg', 'png', 'webp', 'avif'].includes(from.id) ? from.id : from.id === 'heic' ? 'jpg' : 'png')
+    const drawn = await convert(file, from, target, { ...defaultsFor(from, target), quality: s.redrawQuality, keepProfile: s.keepProfile, fingerprint: s.fingerprint }, stage, signal)
+    const r = await clean.carryOver(file, drawn.outputs[0].blob, s)
+    return { outputs: [{ name: name(target.exts[0]), blob: new Blob([r.blob], { type: target.mime }), format: target }], notes: [...drawn.notes, ...r.notes] }
+  }
   const bytes = async () => new Uint8Array(await file.arrayBuffer())
   const title = stem(file.name)
   const notes: string[] = []

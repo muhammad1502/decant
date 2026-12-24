@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { convert, type Output } from '../convert'
-import { format, type Format } from '../formats'
+import { format, isClean, type Format } from '../formats'
 import { defaultsFor, type Settings } from '../settings'
 import { Player } from './player'
 import { bytes } from './store'
@@ -105,7 +105,7 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
       </div>
       <p className="preview-size" aria-live="polite">
         <span>{from.label} <b>{bytes(file.size)}</b></span>
-        {size && !error ? <><span aria-hidden="true">→</span><span className="visually-hidden">to</span><span>{to.label} <b>{bytes(size)}</b></span><span className="preview-change" data-up={change > 0 || undefined}>{change === 0 ? 'Same size' : change < 0 ? `${-change}% smaller` : `${change > 999 ? 'Much' : `${change}%`} larger`}{count > 1 ? `, ${count} files` : ''}</span></> : settings.size === 'limit' && heavy ? <><span aria-hidden="true">→</span><span>{to.label} <b>under {bytes(settings.limitKB * 1000)}</b></span></> : null}
+        {size && !error ? <><span aria-hidden="true">→</span><span className="visually-hidden">to</span><span>{isClean(to) ? `${from.label}, clean` : to.label} <b>{bytes(size)}</b></span><span className="preview-change" data-up={change > 0 || undefined}>{change === 0 ? 'Same size' : change < 0 ? `${-change}% smaller` : `${change > 999 ? 'Much' : `${change}%`} larger`}{count > 1 ? `, ${count} files` : ''}</span></> : settings.size === 'limit' && heavy ? <><span aria-hidden="true">→</span><span>{to.label} <b>under {bytes(settings.limitKB * 1000)}</b></span></> : null}
       </p>
       {(done?.notes ?? view?.notes ?? []).map((n) => <p key={n} className="preview-warn">{n}</p>)}
     </div>

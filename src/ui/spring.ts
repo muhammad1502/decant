@@ -25,6 +25,35 @@ function springTo(el: HTMLElement, from: number, to: number, speed: number, dura
   return el.animate(frames, { duration: t * 1000 })
 }
 
+/**
+ * A sheet that grows out of the button that opened it, on wide screens. Returns the way back into it, which can start halfway.
+ * The contents fade in once there is room for them.
+ */
+export function growFrom(el: HTMLElement, opener: Element | null) {
+  if (phone() || calm()) return
+  const place = () => {
+    const from = opener?.isConnected && opener !== document.body ? opener.getBoundingClientRect() : null
+    const x = el.offsetLeft, y = el.offsetTop, w = el.offsetWidth, h = el.offsetHeight
+    const at = from?.width ? from : { left: x + w / 2 - 40, top: y + h / 2 - 30, width: 80, height: 60 }
+    return (away: number) => `translate(${(at.left - x) * away}px, ${(at.top - y) * away}px) scale(${1 + (at.width / w - 1) * away}, ${1 + (at.height / h - 1) * away})`
+  }
+  const run = (away: (t: number) => number, time: number) => {
+    const put = place(), n = Math.round(time * 120)
+    const steps = Array.from({ length: n + 1 }, (_, i) => away((time * i) / n))
+    el.firstElementChild!.animate(steps.map((a) => ({ opacity: Math.min(1, Math.max(0, (0.65 - a) / 0.45)) })), { duration: time * 1000, fill: 'forwards' })
+    return el.animate(steps.map((a) => ({ transform: put(a) })), { duration: time * 1000, fill: 'forwards' })
+  }
+  const opened = performance.now()
+  const open = (t: number) => (t >= 0.9 ? 0 : springAt(t, 1, 0, 0.55, 0.12))
+  el.style.animation = 'none'
+  el.style.transformOrigin = '0 0'
+  run(open, 0.9)
+  return (done: () => void) => {
+    const still = open((performance.now() - opened) / 1000)
+    run((t) => (t >= 0.4 ? 1 : 1 + springAt(t, still - 1, 0, 0.3, 0)), 0.4).onfinish = done
+  }
+}
+
 /** How far a thing gives when pulled past its end, as UIScrollView does it. */
 export const rubber = (x: number, size: number) => (1 - 1 / ((x * 0.55) / size + 1)) * size
 /** Where a flick would come to rest, with the slowing of a scrolling list on iOS (0.998 a millisecond). */
@@ -42,13 +71,13 @@ export function useBottomSheet(sheet: RefObject<HTMLElement | null>, onGone: () 
   const grip = useRef<{ from: number; path: [number, number][]; moved: boolean } | null>(null)
   const gone = useRef(false)
 
-  const leave = (speed = 0) => {
+  const leave = (speed = 0, back?: (done: () => void) => void) => {
     const el = sheet.current
     if (!el || gone.current) return
     gone.current = true
     el.dataset.closing = ''
     if (calm()) return onGone()
-    if (!phone()) { setTimeout(onGone, 160); return }
+    if (!phone()) { if (back) back(onGone); else setTimeout(onGone, 160); return }
     const at = now(el)
     el.getAnimations().forEach((a) => a.cancel())
     const move = springTo(el, at, el.offsetHeight + 40, speed, 0.32, 0)

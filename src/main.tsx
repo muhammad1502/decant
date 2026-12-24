@@ -9,9 +9,10 @@ import { Queue } from './ui/queue'
 import { FormatsList } from './ui/formats-list'
 import { Sheet } from './ui/sheet'
 import { Icon, phoneTheme, ThemeButton } from './ui/motion'
+import { CleanPage, CLEANABLE } from './ui/clean'
 import { SettingsPage, TabBar, type Place, PLACES } from './ui/shell'
 import { backGesture, tellBack } from './ui/back'
-import { android, clearJobs, feel, isApp, receive, useStore } from './ui/store'
+import { android, clearJobs, feel, isApp, onlyCleaning, receive, useStore } from './ui/store'
 
 const REPO = 'https://github.com/muhammad1502/decant'
 /** Read from the page, so the quote is the rule the browser is really following. */
@@ -21,17 +22,19 @@ function App() {
   const { jobs, toast, toastKey, undo, undoLabel } = useStore()
   const [open, setOpen] = useState<string | null>(null)
   const picker = useFilePicker()
-  const [place, setPlace] = useState<Place>('convert')
+  const [place, setPlace] = useState<Place>(location.hash === '#clean' ? 'clean' : 'convert')
   const spots = useRef<Partial<Record<Place, number>>>({})
   const home = !jobs.length
+  const cleaning = home ? place === 'clean' : onlyCleaning(jobs)
   const go = (to: Place) => {
     if (to === place) return scrollTo({ top: 0, behavior: 'smooth' })
     spots.current[place] = scrollY
     setPlace(to)
   }
   // Every place is found as it was left.
-  useLayoutEffect(() => { if (isApp) scrollTo({ top: home ? spots.current[place] ?? 0 : 0, behavior: 'instant' }) }, [place, home])
-  useEffect(() => { if (!home) setPlace('convert') }, [home])
+  useLayoutEffect(() => { if (isApp || home) scrollTo({ top: home ? spots.current[place] ?? 0 : 0, behavior: 'instant' }) }, [place, home])
+  // Leaving the files leads back to the place they belong to.
+  useEffect(() => { if (!home) setPlace(cleaning ? 'clean' : 'convert') }, [home, cleaning])
   useEffect(tellBack)
   const busy = jobs.some((j) => j.status === 'working')
   useEffect(() => {
@@ -47,16 +50,16 @@ function App() {
       {isApp ? home && <header className="bar"><span className="bar-title" aria-hidden="true">{PLACES.find(([id]) => id === place)![1]}</span></header> : <>
       <a className="skip-link" href="#main">Skip to content</a>
       <header className="nav"><nav aria-label="Main">
-        <a className="brand" href="./" aria-label="Decant, home" onClick={(e) => { if (jobs.length) { e.preventDefault(); clearJobs() } }}><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect className="mark-a" x="3" y="3" width="12" height="26" rx="6" /><rect className="mark-b" x="17" y="3" width="12" height="26" rx="6" /></svg><span>Decant</span></a>
-        <div className="nav-links">{!jobs.length && <><a href="#formats">Formats</a><a href="#privacy">Privacy</a></>}<a className="icon-button" href={REPO} target="_blank" rel="noopener noreferrer" aria-label="Source code on GitHub, opens in a new tab"><Icon name="github" /></a><ThemeButton /></div>
+        <a className="brand" href="./" aria-label="Decant, home" onClick={(e) => { e.preventDefault(); if (jobs.length) clearJobs(); setPlace('convert') }}><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect className="mark-a" x="3" y="3" width="12" height="26" rx="6" /><rect className="mark-b" x="17" y="3" width="12" height="26" rx="6" /></svg><span>Decant</span></a>
+        <div className="nav-links">{home && (place === 'clean' ? <a href="#main" onClick={(e) => { e.preventDefault(); go('convert') }}>Convert</a> : <><a href="#clean" onClick={(e) => { e.preventDefault(); go('clean') }}>Clean</a><a href="#formats">Formats</a><a className="nav-more" href="#privacy">Privacy</a></>)}<a className="icon-button" href={REPO} target="_blank" rel="noopener noreferrer" aria-label="Source code on GitHub, opens in a new tab"><Icon name="github" /></a><ThemeButton /></div>
       </nav></header>
       </>}
       <main id="main" tabIndex={-1}>
         {picker.element}
         {/* With files on the page, only the files are on the page. */}
-        {jobs.length > 0 ? <Queue onOpen={setOpen} onAdd={() => picker.open()} /> : isApp ? <div className="place" key={place}>
-          {place === 'convert' ? <Hero open={picker.open} /> : place === 'formats' ? <FormatsList /> : <SettingsPage repo={REPO} />}
-        </div> : <>
+        {jobs.length > 0 ? <Queue onOpen={setOpen} onAdd={() => (cleaning ? picker.open(CLEANABLE, 'clean') : picker.open())} /> : isApp ? <div className="place" key={place}>
+          {place === 'convert' ? <Hero open={picker.open} /> : place === 'clean' ? <CleanPage open={picker.open} /> : place === 'formats' ? <FormatsList /> : <SettingsPage repo={REPO} />}
+        </div> : place === 'clean' ? <CleanPage open={picker.open} /> : <>
         <Hero open={picker.open} />
         <FormatsList />
         <section className="block" id="privacy" aria-labelledby="privacy-title">
@@ -77,7 +80,7 @@ function App() {
       {isApp ? home && <TabBar at={place} onGo={go} /> : home && <footer className="footer"><p>Built on ImageMagick, FFmpeg, pandoc, Typst, PDF.js, SheetJS and libarchive.</p><p>Free software under the <a href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GPL<span className="visually-hidden">, opens in a new tab</span></a>.</p></footer>}
       {open && <Sheet id={open} onClose={() => setOpen(null)} />}
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><clipPath id="heart"><path d="M12 20.3 4.3 12.7a4.9 4.9 0 0 1 6.9-6.9l.8.8.8-.8a4.9 4.9 0 0 1 6.9 6.9Z" /></clipPath><FileShapes /></svg>
-      <DropVeil />
+      <DropVeil to={cleaning ? 'clean' : undefined} />
       <div className="toast" role="status" aria-live="polite" data-on={toast ? '' : undefined} key={toastKey}>{toast}{undo && <button type="button" onClick={undo}>{undoLabel}</button>}</div>
     </>
   )

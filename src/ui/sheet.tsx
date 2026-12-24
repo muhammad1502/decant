@@ -1,20 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { defaultsFor, groupsFor, MAIN } from '../settings'
+import { isClean } from '../formats'
 import type { Control } from '../settings'
 import { Field, visible } from './controls'
 import { Preview } from './preview'
+import { Details } from './details'
 import { Icon, Tabs } from './motion'
-import { useBottomSheet } from './spring'
+import { growFrom, useBottomSheet } from './spring'
 import { convertOne, SAVE, saveOutputs, setReading, setSettings, shareSettings, toast, useStore, type Job } from './store'
 
 export function Sheet({ id, onClose }: { id: string; onClose: () => void }) {
   const { jobs } = useStore()
   const job = jobs.find((j) => j.id === id)
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { dialog.current?.showModal(); document.documentElement.classList.add('locked'); return () => document.documentElement.classList.remove('locked') }, [])
+  const back = useRef<((done: () => void) => void) | undefined>(undefined)
+  useEffect(() => {
+    // The button that was pressed: on a wide screen the sheet grows out of it and goes back into it.
+    const opener = document.activeElement
+    dialog.current!.showModal()
+    back.current = growFrom(dialog.current!, opener)
+    document.documentElement.classList.add('locked')
+    return () => document.documentElement.classList.remove('locked')
+  }, [])
   useEffect(() => { if (!job) onClose() }, [job])
   const { leave, hold } = useBottomSheet(dialog, () => dialog.current?.close())
-  const close = () => leave()
+  const close = () => leave(0, back.current)
 
   return (
     <dialog ref={dialog} className="sheet" aria-labelledby="sheet-title" onClose={onClose} onCancel={(e) => { e.preventDefault(); close() }} onPointerDown={(e) => { if (e.target === dialog.current) close() }}>
@@ -48,7 +58,7 @@ function Content({ job, close, hold }: { job: Job; close: () => void; hold: Retu
   return (
     <>
       <header className="sheet-head" {...hold}>
-        <h2 id="sheet-title">{done ? `Your ${job.to.label} file` : `${job.from.label} to ${job.to.label}`}</h2>
+        <h2 id="sheet-title">{isClean(job.to) ? (done ? 'Your clean file' : `Clean this ${job.from.label} file`) : done ? `Your ${job.to.label} file` : `${job.from.label} to ${job.to.label}`}</h2>
         <p>{job.file.name}</p>
       </header>
       <div className="sheet-columns">
@@ -61,6 +71,7 @@ function Content({ job, close, hold }: { job: Job; close: () => void; hold: Retu
             <div className="rows" key={group.title}>{group.controls.filter((c) => visible(c, job.settings)).map(field)}</div>
           </>}
           {folds && <button type="button" className="small-button fold" aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Show fewer settings' : `Show all ${controls.length} settings`}<Icon name="chevron" size={14} /></button>}
+          {(job.from.family === 'image' || job.from.family === 'video') && <Details job={job} />}
         </section>
       </div>
       <footer className="sheet-foot">
@@ -70,7 +81,7 @@ function Content({ job, close, hold }: { job: Job; close: () => void; hold: Retu
         </div>
         {done
           ? <button type="button" className="button" onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" />{SAVE}</button>
-          : <button type="button" className="button" onClick={() => { convertOne(job.id); close() }}><Icon name="convert" />Convert</button>}
+          : <button type="button" className="button" onClick={() => { convertOne(job.id); close() }}><Icon name="convert" />{isClean(job.to) ? 'Clean' : 'Convert'}</button>}
       </footer>
     </>
   )

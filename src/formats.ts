@@ -259,7 +259,18 @@ woff | WOFF | woff | rw | woff | woff | font/woff
 woff2 | WOFF2 | woff2 | rw | woff2 | woff2 | font/woff2`)
 
 export const FORMATS: readonly Format[] = list
-const byId = new Map(list.map((f) => [f.id, f]))
+
+/** Clean: the same file and format, with the details about where, when and how it was made taken out. */
+const cleanAs = (family: Family): Format => ({ id: family === 'video' ? 'clean-video' : 'clean', label: 'Clean', family, engine: 'image', exts: ['clean'], mime: '', read: false, write: true, reader: '', writer: '', group: 'Privacy' })
+export const CLEAN = cleanAs('image'), CLEAN_VIDEO = cleanAs('video')
+export const isClean = (f: Format) => f === CLEAN || f === CLEAN_VIDEO
+/** Formats Clean can take details out of without touching the picture or the video. Kept in step with src/clean/index.ts. */
+export const CLEANS_IN_PLACE = new Set(['jpg', 'png', 'webp', 'gif', 'apng', 'mp4', 'mov', 'm4v', '3gp', '3g2'])
+/** The rest are drawn again as a new picture, which leaves the old details behind. */
+const CLEANS = new Set([...CLEANS_IN_PLACE, 'heic', 'avif', 'tiff', 'bmp', 'ico'])
+export const cleanFor = (from: Format) => (CLEANS.has(from.id) ? (from.family === 'video' ? CLEAN_VIDEO : CLEAN) : null)
+
+const byId = new Map([...list, CLEAN, CLEAN_VIDEO].map((f) => [f.id, f]))
 export const format = (id: string) => byId.get(id)!
 
 /** Formats a file name could be, best guess first. */
@@ -280,6 +291,7 @@ const SHEET_FROM_DOC = new Set(['xlsx', 'ods', 'csv', 'tsv', 'xls'])
 
 /** Whether Decant can turn `from` into `to`. The picker, the tests and the format list all use this. */
 export function canConvert(from: Format, to: Format): boolean {
+  if (isClean(to)) return cleanFor(from) === to
   if (!from.read || !to.write) return false
   const f = from.engine
   const picture = from.family === 'image'
@@ -303,7 +315,7 @@ export function canConvert(from: Format, to: Format): boolean {
   return false
 }
 
-export const targetsFor = (from: Format) => list.filter((to) => canConvert(from, to))
+export const targetsFor = (from: Format) => { const c = cleanFor(from); return [...list.filter((to) => canConvert(from, to)), ...(c ? [c] : [])] }
 
 /** What most people want first, per kind of file. */
 const DEFAULTS: Record<string, string> = {
@@ -338,6 +350,7 @@ export function popular(targets: Format[], from: Format[], count: number, chosen
 
 /** What a format is good for, for people who don't know its name. */
 export const REASONS: Record<string, string> = {
+  clean: 'The same picture, without its location, camera and AI details.', 'clean-video': 'The same video, without its location, device and dates.',
   pdf: 'Looks the same on every phone and computer.', docx: 'Opens in Word, so you can edit it.', txt: 'Only the words, with no styling.',
   html: 'Opens in any web browser.', epub: 'For e-readers and book apps.', md: 'Plain text with simple marks for styling.',
   jpg: 'Opens everywhere. Best for photos.', png: 'Keeps every detail, in a larger file.', webp: 'Small pictures for websites.', gif: 'Short silent clips and simple pictures.', tiff: 'For printing and scans. Large files.',
