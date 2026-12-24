@@ -15,9 +15,9 @@ export function FormatsList() {
   const hits = FORMATS.filter((f) => (q ? f.label.toLowerCase().includes(q) || f.exts.some((e) => e.startsWith(q)) : f.family === family))
   const shown = all || q ? hits : hits.slice(0, 12)
   return (
-    <section className="block" id="formats" aria-labelledby="formats-title">
-      <h2 id="formats-title">{FORMATS.length} formats</h2>
-      <p className="block-intro">Tap a heart to make a format your first choice.</p>
+    <section className="screen" id="formats" aria-labelledby="formats-title">
+      <h1 className="large-title" id="formats-title">Formats</h1>
+      <p className="block-intro">{FORMATS.length} formats. Tap a heart to make one your first choice.</p>
       <div className="formats-bar">
         <div className="scroll-tabs"><Tabs items={FAMILIES.map((f) => [f.id, f.plural])} value={family} onChange={(f) => { setFamily(f); setQuery(''); setSearching(false); setAll(false) }} label="Kind of file" /></div>
         <div className="search" data-open={searching || !!query || undefined}>

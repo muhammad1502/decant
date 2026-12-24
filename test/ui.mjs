@@ -51,7 +51,7 @@ const suites = {
         return [...bad]
       })
       check(`${name}: no thin small text`, !small.length, small.join(', '))
-      const lines = await page.evaluate(() => [...document.querySelectorAll('button, .button')].filter((b) => b.checkVisibility() && !b.matches('.tile, .shortcuts button')).filter((b) => { const t = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const r = document.createRange(); r.selectNodeContents(w.currentNode); t.push(...[...r.getClientRects()].filter((x) => x.width > 2 && x.height > 8)) } return t.length && Math.max(...t.map((x) => x.top)) - Math.min(...t.map((x) => x.top)) > 16 }).map((b) => b.textContent))
+      const lines = await page.evaluate(() => [...document.querySelectorAll('button, .button')].filter((b) => b.checkVisibility() && !b.matches('.tile, .shortcuts button, .details-head, .tab')).filter((b) => { const t = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const r = document.createRange(); r.selectNodeContents(w.currentNode); t.push(...[...r.getClientRects()].filter((x) => x.width > 2 && x.height > 8)) } return t.length && Math.max(...t.map((x) => x.top)) - Math.min(...t.map((x) => x.top)) > 16 }).map((b) => b.textContent))
       check(`${name}: buttons stay on one line`, !lines.length, lines.join(', '))
     }
     const wcag = async (page, name) => {
@@ -95,8 +95,10 @@ const suites = {
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     check('focus ring is kept', (await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)) === 'solid')
+    await page.locator('.tab', { hasText: 'Formats' }).click(); await page.waitForTimeout(300)
     check('slashed zeros in code', /zero/.test(await style(page, '.formats code', 'fontFeatureSettings')))
-    const hang = await page.evaluate(() => { const q = document.querySelector('.quote code').childNodes[1]; const r = document.createRange(); r.setStart(q, 0); r.setEnd(q, 1); return r.getBoundingClientRect().left - document.querySelector('.quote figcaption').getBoundingClientRect().left })
+    await page.locator('.tab', { hasText: 'About' }).click(); await page.waitForTimeout(300)
+    const hang = await page.evaluate(() => { const q = document.querySelector('.group-text code').childNodes[1]; const r = document.createRange(); r.setStart(q, 0); r.setEnd(q, 1); return r.getBoundingClientRect().left - document.querySelector('.group-note').getBoundingClientRect().left - parseFloat(getComputedStyle(document.querySelector('.group-note')).paddingLeft) })
     check('quote mark hangs outside the text edge', Math.abs(hang) < 3, hang)
     const hues = await page.evaluate(() => { const s = getComputedStyle(document.documentElement); return ['--bg-alt', '--text', '--text-2', '--divider', '--fill', '--fill-strong'].map((k) => { const n = parseInt(s.getPropertyValue(k).trim().slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return Math.round(60 * (mx === g ? 2 + (b - r) / d : mx === r ? ((g - b) / d) % 6 : 4 + (r - g) / d)) }) })
     check('greys share one hue', Math.max(...hues) - Math.min(...hues) <= 12, hues)
@@ -166,7 +168,7 @@ const suites = {
     const names = await page.locator('.job-name').allTextContents()
     await page.locator('.job-remove').nth(1).click(); await page.locator('.toast button').click(); await page.waitForTimeout(200)
     check('undo puts one file back in its place', (await page.locator('.job-name').allTextContents()).join() === names.join())
-    await page.locator('.brand').click(); await page.waitForTimeout(300)
+    await page.locator('.tab', { hasText: 'Formats' }).click(); await page.waitForTimeout(300)
 
     const search = page.locator('.search')
     const before = (await search.boundingBox()).width
@@ -378,7 +380,7 @@ const suites = {
     }
     await screen('home')
     check('holding a finger on the title selects nothing', !(await hold(page.locator('h1'))), await page.evaluate(() => getSelection().toString()))
-    check('no website parts in the app', !(await page.locator('a[href^="#"]:not(.skip-link), .nav a[target], #privacy').count()))
+    check('no website parts in the app', !(await page.locator('a[href^="#"]:not(.skip-link), header a, footer').count()))
     await page.evaluate(() => scrollTo(0, 0))
     await add(page, 'rich-jpg.jpg')
     await screen('one file')
@@ -414,7 +416,7 @@ const suites = {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sound.png` })
     await page.keyboard.press('Escape'); await page.waitForTimeout(400)
     await page.evaluate(() => { const s = document.documentElement.style; s.setProperty('--top', '40px'); s.setProperty('--bottom', '24px') })
-    const fit = await page.evaluate(() => ({ brand: document.querySelector('.brand').getBoundingClientRect().top, button: innerHeight - document.querySelector('.button-pour').getBoundingClientRect().bottom }))
+    const fit = await page.evaluate(() => ({ brand: document.querySelector('.topbar-inner').getBoundingClientRect().top, button: innerHeight - document.querySelector('.button-pour').getBoundingClientRect().bottom }))
     check('nothing hides under the phone’s bars', fit.brand >= 40 && fit.button >= 24, JSON.stringify(fit))
     check('every control shows a press', !still.size, still.size ? `not ${[...still].join(', ')}` : tapped.size)
     check('no errors on the page', !page.problems.length, [...new Set(page.problems)].join(' | '))

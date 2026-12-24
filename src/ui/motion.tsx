@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { calm } from './liquid'
 
 const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -44,6 +44,8 @@ const ICONS = {
   retry: <path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5" />,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" /></>,
   convert: <path d="M4 9h13l-4-4M20 15H7l4 4" />,
+  grid: <><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.1" /></>,
   github: <path d="M9 19c-4.5 1.4-4.5-2.3-6.3-2.8M15.3 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.7-1.4 5.7-6.2a4.8 4.8 0 0 0-1.3-3.3 4.5 4.5 0 0 0-.1-3.3s-1.1-.3-3.5 1.3a12 12 0 0 0-6.3 0C6.9 2.4 5.8 2.7 5.8 2.7a4.5 4.5 0 0 0-.1 3.3 4.8 4.8 0 0 0-1.3 3.3c0 4.8 2.9 5.9 5.7 6.2-.6.6-.6 1.2-.5 2V21" />,
 }
 
@@ -94,32 +96,6 @@ export function Heart({ on, onChange, label }: { on: boolean; onChange: (on: boo
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
         <g clipPath="url(#heart)"><path className="heart-wave" d="M-24 4 q3 -2.5 6 0 t6 0 t6 0 t6 0 t6 0 t6 0 t6 0 t6 0 V30 H-24 Z" /></g>
         <path className="heart-line" d="M12 20.3 4.3 12.7a4.9 4.9 0 0 1 6.9-6.9l.8.8.8-.8a4.9 4.9 0 0 1 6.9 6.9Z" />
-      </svg>
-    </button>
-  )
-}
-
-export function ThemeButton() {
-  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
-  const flip = () => {
-    const next = !dark
-    const apply = () => {
-      document.documentElement.dataset.theme = next ? 'dark' : 'light'
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', next ? '#0e1513' : '#f8fbfa')
-      setDark(next)
-    }
-    try { localStorage.setItem('theme-mode', next ? 'dark' : 'light') } catch { /* private window */ }
-    if (document.startViewTransition) document.startViewTransition(apply)
-    else apply()
-  }
-  return (
-    <button type="button" className="icon-button" onClick={flip} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
-      <svg className="theme-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-        <mask id="moon"><rect width="24" height="24" fill="#fff" /><circle className="theme-cut" cx="24" cy="4" r="7" fill="#000" /></mask>
-        <g mask="url(#moon)"><circle className="theme-core" cx="12" cy="12" r="4.5" fill="currentColor" /></g>
-        <g className="theme-rays" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-          {[0, 45, 90, 135, 180, 225, 270, 315].map((d) => <line key={d} x1="12" y1="2.5" x2="12" y2="4.5" transform={`rotate(${d} 12 12)`} />)}
-        </g>
       </svg>
     </button>
   )
