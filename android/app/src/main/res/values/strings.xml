@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_here">Convert with Decant</string>
+    <string name="jpg_pdf">JPG to PDF</string>
+    <string name="pdf_docx">PDF to DOCX</string>
+    <string name="heic_jpg">HEIC to JPG</string>
+    <string name="mp4_mp3">MP4 to MP3</string>
+</resources>

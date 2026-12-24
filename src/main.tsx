@@ -2,14 +2,16 @@ import '@fontsource-variable/inter/index.css'
 import '@fontsource-variable/jetbrains-mono/index.css'
 import './styles/app.css'
 import { createRoot } from 'react-dom/client'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FileShapes } from './ui/file-icon'
 import { DropVeil, Hero, useFilePicker } from './ui/hero'
 import { Queue } from './ui/queue'
 import { FormatsList } from './ui/formats-list'
 import { Sheet } from './ui/sheet'
-import { Icon, ThemeButton } from './ui/motion'
-import { clearJobs, feel, isApp, useStore } from './ui/store'
+import { Icon, phoneTheme, ThemeButton } from './ui/motion'
+import { SettingsPage, TabBar, type Place, PLACES } from './ui/shell'
+import { backGesture, tellBack } from './ui/back'
+import { android, clearJobs, feel, isApp, receive, useStore } from './ui/store'
 
 const REPO = 'https://github.com/muhammad1502/decant'
 /** Read from the page, so the quote is the rule the browser is really following. */
@@ -19,8 +21,21 @@ function App() {
   const { jobs, toast, toastKey, undo, undoLabel } = useStore()
   const [open, setOpen] = useState<string | null>(null)
   const picker = useFilePicker()
+  const [place, setPlace] = useState<Place>('convert')
+  const spots = useRef<Partial<Record<Place, number>>>({})
+  const home = !jobs.length
+  const go = (to: Place) => {
+    if (to === place) return scrollTo({ top: 0, behavior: 'smooth' })
+    spots.current[place] = scrollY
+    setPlace(to)
+  }
+  // Every place is found as it was left.
+  useLayoutEffect(() => { if (isApp) scrollTo({ top: home ? spots.current[place] ?? 0 : 0, behavior: 'instant' }) }, [place, home])
+  useEffect(() => { if (!home) setPlace('convert') }, [home])
+  useEffect(tellBack)
   const busy = jobs.some((j) => j.status === 'working')
   useEffect(() => {
+    android?.awake(busy)
     if (!busy) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', warn)
@@ -29,18 +44,22 @@ function App() {
 
   return (
     <>
+      {isApp ? home && <header className="bar"><span className="bar-title" aria-hidden="true">{PLACES.find(([id]) => id === place)![1]}</span></header> : <>
       <a className="skip-link" href="#main">Skip to content</a>
       <header className="nav"><nav aria-label="Main">
-        <a className="brand" href="./" aria-label="Decant, home" onClick={(e) => { if (jobs.length || isApp) e.preventDefault(); if (jobs.length) clearJobs(); else if (isApp) scrollTo({ top: 0 }) }}><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect className="mark-a" x="3" y="3" width="12" height="26" rx="6" /><rect className="mark-b" x="17" y="3" width="12" height="26" rx="6" /></svg><span>Decant</span></a>
-        <div className="nav-links">{!isApp && !jobs.length && <><a href="#formats">Formats</a><a href="#privacy">Privacy</a></>}{!isApp && <a className="icon-button" href={REPO} target="_blank" rel="noopener noreferrer" aria-label="Source code on GitHub, opens in a new tab"><Icon name="github" /></a>}<ThemeButton /></div>
+        <a className="brand" href="./" aria-label="Decant, home" onClick={(e) => { if (jobs.length) { e.preventDefault(); clearJobs() } }}><svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect className="mark-a" x="3" y="3" width="12" height="26" rx="6" /><rect className="mark-b" x="17" y="3" width="12" height="26" rx="6" /></svg><span>Decant</span></a>
+        <div className="nav-links">{!jobs.length && <><a href="#formats">Formats</a><a href="#privacy">Privacy</a></>}<a className="icon-button" href={REPO} target="_blank" rel="noopener noreferrer" aria-label="Source code on GitHub, opens in a new tab"><Icon name="github" /></a><ThemeButton /></div>
       </nav></header>
+      </>}
       <main id="main" tabIndex={-1}>
         {picker.element}
         {/* With files on the page, only the files are on the page. */}
-        {jobs.length > 0 ? <Queue onOpen={setOpen} onAdd={() => picker.open()} /> : <>
+        {jobs.length > 0 ? <Queue onOpen={setOpen} onAdd={() => picker.open()} /> : isApp ? <div className="place" key={place}>
+          {place === 'convert' ? <Hero open={picker.open} /> : place === 'formats' ? <FormatsList /> : <SettingsPage repo={REPO} />}
+        </div> : <>
         <Hero open={picker.open} />
         <FormatsList />
-        {!isApp && <section className="block" id="privacy" aria-labelledby="privacy-title">
+        <section className="block" id="privacy" aria-labelledby="privacy-title">
           <h2 id="privacy-title">Your files stay here</h2>
           <figure className="quote">
             <blockquote><code>“{rule}”</code></blockquote>
@@ -52,10 +71,10 @@ function App() {
             <div><dt>Tracking</dt><dd>No accounts, cookies or analytics. Your theme and favorites are stored in this browser.</dd></div>
             <div><dt>Limits</dt><dd>Files up to about 2 GB. Long videos are slower here than in a desktop app.</dd></div>
           </dl>
-        </section>}
+        </section>
         </>}
       </main>
-      {!jobs.length && <footer className="footer"><p>Built on ImageMagick, FFmpeg, pandoc, Typst, PDF.js, SheetJS and libarchive.</p><p>Free software under the <a href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GPL<span className="visually-hidden">, opens in a new tab</span></a>.</p></footer>}
+      {isApp ? home && <TabBar at={place} onGo={go} /> : home && <footer className="footer"><p>Built on ImageMagick, FFmpeg, pandoc, Typst, PDF.js, SheetJS and libarchive.</p><p>Free software under the <a href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">GPL<span className="visually-hidden">, opens in a new tab</span></a>.</p></footer>}
       {open && <Sheet id={open} onClose={() => setOpen(null)} />}
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><clipPath id="heart"><path d="M12 20.3 4.3 12.7a4.9 4.9 0 0 1 6.9-6.9l.8.8.8-.8a4.9 4.9 0 0 1 6.9 6.9Z" /></clipPath><FileShapes /></svg>
       <DropVeil />
@@ -70,8 +89,14 @@ if (isApp) {
   document.addEventListener('contextmenu', (e) => { if (!editable(e)) e.preventDefault() })
   document.addEventListener('keydown', (e) => { if (e.key === 'Tab' || (e.key.startsWith('Arrow') && !editable(e))) document.documentElement.dataset.keys = '' })
   document.addEventListener('pointerdown', () => { delete document.documentElement.dataset.keys })
-  document.addEventListener('click', (e) => { if ((e.target as Element).closest?.('[role=switch], [role=radio], [role=tab], [role=option], .tile, .heart, .picks button')) feel('tick') })
+  document.addEventListener('click', (e) => { if ((e.target as Element).closest?.('[role=switch], [role=radio], [role=tab], [role=option], .tile, .heart, .picks button, .tab-bar button')) feel('tick') })
+}
+
+if (android) {
+  Object.assign(window, { decantBack: backGesture, decantReceive: receive, decantNight: phoneTheme })
+  void receive()
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
-if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {})
+// The Android app holds every file already.
+if (import.meta.env.PROD && !android && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {})

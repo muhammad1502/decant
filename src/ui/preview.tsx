@@ -65,6 +65,8 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
   const heavy = !done && ((media && !quick) || to.family === 'video' || from.engine === 'archive' || file.size > 40e6)
   const source = useUrl(media && !done ? file : done && ['video', 'audio'].includes(to.family) ? done.outputs[0].blob : null)
   const [unplayable, setUnplayable] = useState(false)
+  // The first look waits until the sheet has arrived, so opening it never stutters.
+  const first = useRef(true)
 
   useEffect(() => {
     if (heavy) { setBusy(false); return }
@@ -77,7 +79,8 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
         const next = await look(file, from, r.outputs, r.notes, control.signal)
         if (!control.signal.aborted) { setView(next); setError(''); setBusy(false) }
       } catch (e) { if (!control.signal.aborted) { setError((e as Error).message); setBusy(false) } }
-    }, done ? 0 : media ? 900 : 260)
+    }, media && !done ? 900 : first.current ? 520 : done ? 0 : 260)
+    first.current = false
     return () => { clearTimeout(timer); control.abort(new Error('Superseded')) }
   }, [file, from, to, settings, done])
 

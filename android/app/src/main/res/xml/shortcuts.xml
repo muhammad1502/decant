@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The jobs people come for, on a long press of the icon. The end of each action is the format to make. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="jpg_pdf"
+        android:icon="@drawable/shortcut_jpg_pdf"
+        android:shortcutShortLabel="@string/jpg_pdf">
+        <intent
+            android:action="decant.pdf"
+            android:targetPackage="io.github.muhammad1502.decant"
+            android:targetClass="io.github.muhammad1502.decant.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="pdf_docx"
+        android:icon="@drawable/shortcut_pdf_docx"
+        android:shortcutShortLabel="@string/pdf_docx">
+        <intent
+            android:action="decant.docx"
+            android:targetPackage="io.github.muhammad1502.decant"
+            android:targetClass="io.github.muhammad1502.decant.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="heic_jpg"
+        android:icon="@drawable/shortcut_heic_jpg"
+        android:shortcutShortLabel="@string/heic_jpg">
+        <intent
+            android:action="decant.jpg"
+            android:targetPackage="io.github.muhammad1502.decant"
+            android:targetClass="io.github.muhammad1502.decant.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="mp4_mp3"
+        android:icon="@drawable/shortcut_mp4_mp3"
+        android:shortcutShortLabel="@string/mp4_mp3">
+        <intent
+            android:action="decant.mp3"
+            android:targetPackage="io.github.muhammad1502.decant"
+            android:targetClass="io.github.muhammad1502.decant.MainActivity" />
+    </shortcut>
+</shortcuts>

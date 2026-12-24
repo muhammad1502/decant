@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { zip } from 'fflate'
 import { canConvert, candidates, defaultTarget, format, type Format } from '../formats'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
 import { convert, prepare, type Output } from '../convert'
+import { calm } from './liquid'
 
 export interface Job {
   id: string
@@ -53,7 +55,9 @@ export function addFiles(files: Iterable<File>, wanted?: string) {
     const target = format(wanted && canReach(from, wanted) ? wanted : preferred(from))
     jobs.push({ id: crypto.randomUUID(), file, from, readings, to: target, settings: defaultsFor(from, target), ...fresh })
   }
-  if (jobs.length) set({ jobs: [...state.jobs, ...jobs], joined: null })
+  const show = () => set({ jobs: [...state.jobs, ...jobs], joined: null })
+  if (jobs.length && !state.jobs.length) void travel('push', show)
+  else if (jobs.length) show()
   prepareAll(jobs)
   if (refused.length) {
     const ext = refused[0].split('.').pop()!.toLowerCase()
@@ -69,12 +73,16 @@ const preferred = (from: Format) => state.favourites.find((id) => id !== from.id
 function drop(ids: string[], said: string) {
   const before = state.jobs, { join, joined } = state
   ids.forEach((id) => running.get(id)?.abort(new Error('Removed')))
-  set({ jobs: before.filter((j) => !ids.includes(j.id)), joined: null, join: join && ids.length < before.length })
+  const go = () => set({ jobs: before.filter((j) => !ids.includes(j.id)), joined: null, join: join && ids.length < before.length })
+  if (ids.length === before.length) void travel('pop', go)
+  else go()
   toast(said, () => {
     const now = state.jobs
     const back = before.map((b) => now.find((j) => j.id === b.id) ?? (b.status === 'working' ? { ...b, ...fresh } : b))
     const added = now.filter((j) => !before.some((b) => b.id === j.id))
-    set({ jobs: [...back, ...added], join, joined: added.length || back.some((j) => j.status !== 'done') ? null : joined, toast: '', undo: null })
+    const show = () => set({ jobs: [...back, ...added], join, joined: added.length || back.some((j) => j.status !== 'done') ? null : joined, toast: '', undo: null })
+    if (now.length) show()
+    else void travel('push', show)
   })
 }
 export const removeJob = (id: string) => drop([id], `Removed “${state.jobs.find((j) => j.id === id)?.file.name}”.`)
@@ -156,10 +164,22 @@ async function runJob(id: string) {
   } finally { if (running.get(id) === control) running.delete(id) }
 }
 
+let going: ViewTransition | undefined
+/** Moves to another screen of the app: into the files, back out of them, or on to converting. */
+function travel(how: 'push' | 'pop' | 'start', change: () => void): Promise<void> {
+  if (!isApp || calm() || !document.startViewTransition || document.hidden || 'still' in document.documentElement.dataset) { change(); return Promise.resolve() }
+  const root = document.documentElement
+  root.dataset.travel = how
+  const t = going = document.startViewTransition(() => flushSync(change))
+  t.ready.catch(() => {})
+  t.finished.finally(() => { if (going === t) delete root.dataset.travel })
+  return t.updateCallbackDone
+}
+
 export async function convertAll() {
   const todo = state.jobs.filter((j) => j.status !== 'done' && j.status !== 'working').map((j) => j.id)
   // Marked first, so the button and every row change together.
-  todo.forEach((id) => patch(id, { ...fresh, status: 'working', stage: 'Waiting' }))
+  await travel('start', () => todo.forEach((id) => patch(id, { ...fresh, status: 'working', stage: 'Waiting' })))
   const queue = [...todo]
   await Promise.all(Array.from({ length: 4 }, async () => { for (let id; (id = queue.shift());) if (state.jobs.find((j) => j.id === id)?.status === 'working') await runJob(id) }))
   const pdfs = state.jobs.filter((j) => j.status === 'done' && j.to.id === 'pdf')
@@ -180,8 +200,23 @@ export function stopAll() {
   set({ jobs: state.jobs.map((j) => (j.status === 'working' ? { ...j, ...fresh } : j)) })
 }
 
-/** Set by the Android app, whose web view can't download. See android/app/src/main/java. */
-const android = (window as { DecantAndroid?: { create(name: string): string; write(file: string, base64: string): boolean; finish(file: string, good: boolean): boolean; open(file: string): void; feel(kind: string): void } }).DecantAndroid
+/** What the Android app does for the page. See android/app/src/main/java. */
+interface Android {
+  create(name: string, share: boolean): string
+  write(file: string, base64: string): boolean
+  finish(file: string, good: boolean): boolean
+  open(file: string): void
+  /** Opens the phone's share sheet with a JSON list of files. */
+  share(files: string): void
+  /** Files other apps sent here, as JSON. Each is handed out once. */
+  received(): string
+  feel(kind: string): void
+  awake(on: boolean): void
+  /** What the Back gesture will close: a sheet, a screen, or nothing. */
+  back(kind: string): void
+  version(): string
+}
+export const android = (window as { DecantAndroid?: Android }).DecantAndroid
 export const isAndroidApp = !!android
 /** Also true for the site installed on a home screen. Set in public/theme-init.js. */
 export const isApp = 'app' in document.documentElement.dataset
@@ -189,8 +224,9 @@ export const SAVE = isAndroidApp ? 'Save' : 'Download'
 /** A short buzz through Android, which skips it when the person turned touch feedback off. */
 export const feel = (kind: 'tick' | 'good' | 'bad') => android?.feel(kind)
 
-async function saveOnAndroid(blob: Blob, name: string) {
-  const file = android!.create(name)
+/** Hands a file to Android in pieces, and returns its address there, or nothing if that failed. */
+async function handOver(blob: Blob, name: string, share = false) {
+  const file = android!.create(name, share)
   let good = !!file
   const step = 3 << 20
   try {
@@ -205,8 +241,38 @@ async function saveOnAndroid(blob: Blob, name: string) {
     }
   } catch { good = false }
   if (file) good = android!.finish(file, good)
-  if (good) toast('Saved to your Downloads folder.', () => android!.open(file), 'Open')
-  else toast('The file could not be saved. Your phone may be out of space.')
+  return good ? file : ''
+}
+const FULL = 'The file could not be saved. Your phone may be out of space.'
+async function saveOnAndroid(blob: Blob, name: string) {
+  const file = await handOver(blob, name)
+  if (file) toast('Saved to your Downloads folder.', () => android!.open(file), 'Open')
+  else toast(FULL)
+}
+
+/** Sends the results to another app, without leaving a copy in Downloads. */
+export async function shareOutputs(outputs: Output[]) {
+  const files: string[] = []
+  for (const o of outputs) {
+    const file = await handOver(o.blob, o.name.split('/').pop()!, true)
+    if (!file) return toast(FULL)
+    files.push(file)
+  }
+  android!.share(JSON.stringify(files))
+}
+
+/** Takes in what other apps shared, and what was picked from a shortcut on the app's icon. */
+export async function receive() {
+  const { files, to } = JSON.parse(android!.received()) as { files: { path: string; name: string; type: string }[]; to?: string }
+  const got = await Promise.all(files.map(async (f) => {
+    try {
+      const r = await fetch(f.path)
+      return r.ok ? new File([await r.blob()], f.name, { type: f.type }) : null
+    } catch { return null }
+  }))
+  const good = got.filter((f) => f !== null)
+  if (good.length) addFiles(good, to || undefined)
+  if (good.length < files.length) toast(files.length === 1 ? 'That file could not be opened. The other app may have taken it back.' : `${files.length - good.length} files could not be opened.`)
 }
 
 export function save(blob: Blob, name: string) {

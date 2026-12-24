@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { FAMILIES, REASONS, type Format } from '../formats'
 import { FileIcon } from './file-icon'
 import { Icon } from './motion'
+import { tellBack } from './back'
+import { useBottomSheet } from './spring'
 import { useStore } from './store'
 
 /** Opens out of the control that was pressed, and closes back into it. */
@@ -30,7 +32,8 @@ export function FormatMenu({ anchor, formats, popular, value, title, onPick, onC
   const flat = sections.flatMap(([, l]) => l)
   const current = flat.find((f) => f.id === active) ?? flat[0]
 
-  const close = () => { setClosing(true); anchor.focus({ preventScroll: true }); setTimeout(onClose, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140) }
+  const { leave, hold } = useBottomSheet(box, onClose)
+  const close = () => { setClosing(true); anchor.focus({ preventScroll: true }); leave() }
 
   useLayoutEffect(() => {
     const el = box.current!
@@ -59,6 +62,8 @@ export function FormatMenu({ anchor, formats, popular, value, title, onPick, onC
   }, [])
   useEffect(() => { box.current?.querySelector(`#pick-${CSS.escape(current?.id ?? '')}`)?.scrollIntoView({ block: 'nearest' }) }, [active])
 
+  useEffect(() => { tellBack(); return () => { setTimeout(tellBack) } }, [])
+
   const pick = (f?: Format) => { if (f) { onPick(f.id); close() } }
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
@@ -72,10 +77,13 @@ export function FormatMenu({ anchor, formats, popular, value, title, onPick, onC
       <div className="menu-veil" data-closing={closing || undefined} />
       <div className="menu" ref={box} tabIndex={-1} role="dialog" aria-label={title} data-closing={closing || undefined} onKeyDown={keys}
         onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) close() }}>
+        <div className="sheet-head-area" {...hold}>
+        <div className="sheet-grab" aria-hidden="true" />
         <div className="menu-search">
           <Icon name="search" />
           <input type="text" value={query} onChange={(e) => { setQuery(e.target.value); setActive('') }} placeholder={`Search ${formats.length} formats`} aria-label="Search formats"
             role="combobox" aria-expanded="true" aria-controls="menu-list" aria-activedescendant={current ? `pick-${current.id}` : undefined} autoComplete="off" spellCheck={false} />
+        </div>
         </div>
         <div className="menu-list" id="menu-list" role="listbox" aria-label={title} tabIndex={-1}>
           {sections.map(([name, list]) => (

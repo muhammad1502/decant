@@ -86,13 +86,17 @@ ${n(run.size ? [...run.values()].filter((r) => format(r.from).read).map((r) => r
 
 ## Feels like an app
 
-Checked on the page as the Android app shows it, with touch input, on six screens. The same test on version 1.3.0 gave the first number.
+Checked on the page as the Android app shows it, with touch input, on eight screens. The same test on version 1.3.0 gave the first number.
 
 - Kinds of element that flashed when tapped, on the start screen: 54, now 0.
 - Kinds of label that a long press could select, on the start screen: 20, now 0. Text fields and the text of a converted file can still be selected.
 - Kinds of control pressed: ${ui.find((r) => r.name === 'every control shows a press').detail}. All of them show the press.
 - **Why this can't be 100x:** a flaw can only be removed once. After zero there is nothing left to divide, so no ratio exists. The number that can be checked is how many flaws are left in what was tested, and that is 0. Taste can't be measured at all.
-- Not checked: how it looks and feels in a hand. On an emulator with no hardware acceleration the Android part started without errors, but the emulator's own web view crashed within a minute, with 1.3.0 as well.
+- Motion: the three spring curves match Apple's published formula to within 0.005, a sheet stays under the finger to the pixel, and a flick carries its speed on. Checked frame by frame.
+- Everything to press is at least 48 pixels in both directions, on eight screens in both themes, as Android's quality guide asks.
+- Follows Android's guides for the Back gesture, sharing, shortcuts and edge-to-edge screens, and Apple's for tab bars, sheets and motion.
+- On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its four shortcuts are registered.
+- Not checked: how it looks and feels in a hand, and the Back gesture, sharing and shortcuts from start to end on Android. The emulator has no hardware acceleration, and its own web view crashes within a minute, with older versions too. The page's half of each was tested with a stand-in for Android.
 
 ## Speed
 

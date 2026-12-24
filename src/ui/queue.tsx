@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FORMATS, popular, REASONS, targetsFor, type Format } from '../formats'
 import { groupsFor } from '../settings'
 import { Field, visible } from './controls'
@@ -7,7 +7,7 @@ import { FileIcon } from './file-icon'
 import { FormatMenu } from './menu'
 import { Icon, useMagnet } from './motion'
 import { calm, Liquid, type LiquidHandle } from './liquid'
-import { allOutputs, bytes, clearJobs, convertAll, convertOne, feel, moveJob, removeJob, SAVE, saveOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
+import { allOutputs, bytes, clearJobs, convertAll, convertOne, feel, moveJob, removeJob, isAndroidApp, isApp, SAVE, saveOutputs, shareOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
 
 /** The name people see on the file itself, or the full name where several formats share an ending. */
 const short = (f: Format) => {
@@ -199,6 +199,22 @@ export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: 
   // Order only matters when the files end up in one PDF.
   const sortable = join && canJoin(jobs) && phase === 'ready'
 
+  /** When a file leaves or joins, the others slide to their new places, and a new one fades in. */
+  const tops = useRef(new Map<string, number>())
+  const ids = jobs.map((j) => j.id).join()
+  useLayoutEffect(() => {
+    const was = tops.current, rows = [...(list.current?.children ?? [])] as HTMLElement[]
+    tops.current = new Map(rows.map((r, i) => [jobs[i].id, r.offsetTop]))
+    // Dragging a row moves the others by itself.
+    if (dragging || !was.size || calm()) return
+    const curve = getComputedStyle(document.documentElement).getPropertyValue('--smooth-curve')
+    rows.forEach((r, i) => {
+      const from = was.get(jobs[i].id)
+      if (from === undefined) r.animate([{ opacity: 0, scale: 0.96 }, {}], { duration: 750, easing: curve })
+      else if (from !== r.offsetTop) r.animate([{ translate: `0 ${from - r.offsetTop}px` }, { translate: '0 0' }], { duration: 750, easing: curve })
+    })
+  }, [ids])
+
   /** The lifted row leans with the speed of the hand and swings back when it stops. */
   const lift = (e: React.PointerEvent<HTMLElement>, id: string) => {
     if (e.button) return
@@ -224,7 +240,7 @@ export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: 
       if (over >= 0 && over !== index) {
         const before = rows.map((r) => [r, r.offsetTop] as const)
         moveJob(id, over)
-        requestAnimationFrame(() => { if (!still) for (const [r, top] of before) if (r !== row && r.offsetTop !== top) r.animate([{ transform: `translateY(${top - r.offsetTop}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' }) })
+        requestAnimationFrame(() => { if (!still) for (const [r, top] of before) if (r !== row && r.offsetTop !== top) r.animate([{ transform: `translateY(${top - r.offsetTop}px)` }, { transform: 'none' }], { duration: 650, easing: getComputedStyle(document.documentElement).getPropertyValue('--snappy-curve') }) })
       }
       frame = requestAnimationFrame(paint)
     }
@@ -237,7 +253,7 @@ export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: 
       row.removeEventListener('pointercancel', drop)
       const from = row.style.transform
       row.style.transform = ''
-      if (!still) row.animate([{ transform: from }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,1.3,.4,1)' })
+      if (!still) row.animate([{ transform: from }, { transform: 'none' }], { duration: 800, easing: getComputedStyle(document.documentElement).getPropertyValue('--bouncy-curve') })
       setDragging(null)
     }
     row.addEventListener('pointermove', move)
@@ -269,12 +285,16 @@ export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: 
   const stage = <Stage key="stage" jobs={jobs} />
   return (
     <div className="queue">
-      <div className="queue-head">
+      {/* Android's Back presses the arrow, so it is only offered when nothing would be lost. */}
+      {isApp ? <header className="bar bar-files">
+        <button type="button" className="icon-button" data-back={phase === 'working' ? undefined : ''} aria-label={phase === 'done' ? 'Start over' : 'Clear and go back'} onClick={clearJobs}><Icon name="back" size={24} /></button>
+        <span className="bar-title">{jobs.length} {one ? 'file' : 'files'}</span>
+        <button type="button" className="icon-button" aria-label="Add files" onClick={onAdd}><Icon name="plus" size={24} /></button>
+      </header> : <div className="queue-head">
         <span className="queue-count">{jobs.length} {one ? 'file' : 'files'}</span>
         <button type="button" className="small-button" onClick={onAdd}><Icon name="plus" size={16} />Add files</button>
-        {/* Android's Back presses this one, so it is only offered when nothing would be lost. */}
-        <button type="button" className="small-button" data-back={phase === 'working' ? undefined : ''} onClick={clearJobs}>{phase === 'done' ? 'Start over' : 'Clear'}</button>
-      </div>
+        <button type="button" className="small-button" onClick={clearJobs}>{phase === 'done' ? 'Start over' : 'Clear'}</button>
+      </div>}
       {/* One file reads as a sentence: this file, becomes this. A long list would push the choice off the screen. */}
       {one && phase === 'ready' ? [rows, stage] : [stage, rows]}
       <ActionBar />
@@ -308,6 +328,7 @@ function ActionBar() {
         <Liquid level={phase === 'ready' ? 0 : phase === 'done' ? 1 : Math.max(0.03, part)} axis="x" ref={liquid} />
         <span className="pour-label" key={phase}><Icon name={phase === 'working' ? 'close' : phase === 'ready' ? 'convert' : 'down'} />{label}</span>
       </button>
+      {isAndroidApp && phase === 'done' && files > 0 && <button type="button" className="button button-share" onClick={() => shareOutputs(allOutputs())}><Icon name="share" />Share</button>}
     </div>
   )
 }

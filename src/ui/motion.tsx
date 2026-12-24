@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { calm } from './liquid'
+import { isApp } from './store'
 
 const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches
 
@@ -38,6 +39,10 @@ const ICONS = {
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></>,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="2.6" />,
+  back: <path d="M19.5 12h-15M11 5.5 4.5 12l6.5 6.5" />,
+  share: <><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></>,
+  files: <><path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8Z" /><path d="M15 2v5a1 1 0 0 0 1 1h5M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.7-1" /></>,
+  gear: <><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" /></>,
   arrow: <path d="M4 12h15M13 6l6 6-6 6" />,
   lock: <><rect x="5" y="11" width="14" height="9.5" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3.4" />,
@@ -61,6 +66,11 @@ export function Tabs<T extends string>({ items, value, onChange, label, role = '
     pill.current.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`
   }
   useLayoutEffect(place)
+  // A choice half out of sight comes to the middle.
+  useEffect(() => {
+    const on = box.current?.querySelector<HTMLElement>('[data-on]'), view = box.current?.parentElement
+    if (on && view && view.scrollWidth > view.clientWidth) view.scrollTo({ left: on.offsetLeft + on.offsetWidth / 2 - view.clientWidth / 2, behavior: calm() ? 'instant' : 'smooth' })
+  }, [value])
   useEffect(() => {
     const watch = new ResizeObserver(place)
     watch.observe(box.current!)
@@ -99,18 +109,38 @@ export function Heart({ on, onChange, label }: { on: boolean; onChange: (on: boo
   )
 }
 
+export type Theme = 'auto' | 'light' | 'dark'
+export const savedTheme = (): Theme => { try { return (localStorage.getItem('theme-mode') as Theme | null) ?? 'auto' } catch { return 'auto' } }
+const night = matchMedia('(prefers-color-scheme: dark)')
+let phoneDark = night.matches
+/** The phone turned dark or light. Called by the Android app too, whose web view may not notice. */
+export function phoneTheme(dark: boolean) {
+  phoneDark = dark
+  if (savedTheme() === 'auto' && dark !== (document.documentElement.dataset.theme === 'dark')) showTheme(dark)
+}
+/** Shows a theme, blending from the old one. `then` runs together with the change. */
+export function showTheme(dark: boolean, then = () => {}) {
+  const apply = () => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bar').trim())
+    then()
+  }
+  if (document.startViewTransition) document.startViewTransition(apply)
+  else apply()
+}
+export function chooseTheme(theme: Theme) {
+  try { if (theme === 'auto') localStorage.removeItem('theme-mode'); else localStorage.setItem('theme-mode', theme) } catch { /* private window */ }
+  const dark = theme === 'dark' || (theme === 'auto' && phoneDark)
+  if (dark !== (document.documentElement.dataset.theme === 'dark')) showTheme(dark)
+}
+if (isApp) night.addEventListener('change', () => phoneTheme(night.matches))
+
 export function ThemeButton() {
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
   const flip = () => {
     const next = !dark
-    const apply = () => {
-      document.documentElement.dataset.theme = next ? 'dark' : 'light'
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', next ? '#0e1513' : '#f8fbfa')
-      setDark(next)
-    }
     try { localStorage.setItem('theme-mode', next ? 'dark' : 'light') } catch { /* private window */ }
-    if (document.startViewTransition) document.startViewTransition(apply)
-    else apply()
+    showTheme(next, () => setDark(next))
   }
   return (
     <button type="button" className="icon-button" onClick={flip} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>

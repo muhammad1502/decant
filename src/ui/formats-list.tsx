@@ -8,23 +8,24 @@ export function FormatsList() {
   const { favourites } = useStore()
   const [family, setFamily] = useState<Family>('image')
   const [query, setQuery] = useState('')
-  const [searching, setSearching] = useState(false)
+  const [searching, setSearching] = useState(isApp)
   const [all, setAll] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const q = query.trim().toLowerCase().replace(/^\./, '')
   const hits = FORMATS.filter((f) => (q ? f.label.toLowerCase().includes(q) || f.exts.some((e) => e.startsWith(q)) : f.family === family))
-  const shown = all || q ? hits : hits.slice(0, 12)
+  // A list in an app just scrolls.
+  const shown = isApp || all || q ? hits : hits.slice(0, 12)
   return (
     <section className="block" id="formats" aria-labelledby="formats-title">
-      <h2 id="formats-title">{FORMATS.length} formats</h2>
+      {isApp ? <h1 id="formats-title">Formats</h1> : <h2 id="formats-title">{FORMATS.length} formats</h2>}
       <p className="block-intro">Tap a heart to make a format your first choice.</p>
       <div className="formats-bar">
-        <div className="scroll-tabs"><Tabs items={FAMILIES.map((f) => [f.id, f.plural])} value={family} onChange={(f) => { setFamily(f); setQuery(''); setSearching(false); setAll(false) }} label="Kind of file" /></div>
+        <div className="scroll-tabs"><Tabs items={FAMILIES.map((f) => [f.id, f.plural])} value={family} onChange={(f) => { setFamily(f); setQuery(''); setSearching(isApp); setAll(false) }} label="Kind of file" /></div>
         <div className="search" data-open={searching || !!query || undefined}>
-          <button type="button" className="icon-button" aria-label={searching ? 'Close search' : 'Search formats'} aria-expanded={searching} onPointerDown={(e) => e.preventDefault()}
-            onClick={() => { if (searching) { setSearching(false); setQuery('') } else { setSearching(true); input.current?.focus() } }}><Icon name={searching ? 'close' : 'search'} /></button>
-          <input ref={input} type="text" value={query} tabIndex={searching ? 0 : -1} aria-label="Search formats by name or extension" placeholder="Name or extension" onChange={(e) => setQuery(e.target.value)} onBlur={() => { if (!query) setSearching(false) }}
-            onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearching(false) } }} />
+          {isApp ? (query ? <button type="button" className="icon-button" aria-label="Clear the search" onPointerDown={(e) => e.preventDefault()} onClick={() => setQuery('')}><Icon name="close" /></button> : <span className="search-mark"><Icon name="search" /></span>) : <button type="button" className="icon-button" aria-label={searching ? 'Close search' : 'Search formats'} aria-expanded={searching} onPointerDown={(e) => e.preventDefault()}
+            onClick={() => { if (searching) { setSearching(false); setQuery('') } else { setSearching(true); input.current?.focus({ preventScroll: true }) } }}><Icon name={searching ? 'close' : 'search'} /></button>}
+          <input ref={input} type="text" value={query} tabIndex={searching ? 0 : -1} aria-label="Search formats by name or extension" placeholder={isApp ? `Search ${FORMATS.length} formats` : 'Name or extension'} onChange={(e) => setQuery(e.target.value)} onBlur={() => { if (!query) setSearching(isApp) }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearching(isApp) } }} />
         </div>
       </div>
       <ul className="formats" aria-live="polite">
@@ -40,7 +41,7 @@ export function FormatsList() {
         })}
       </ul>
       {!hits.length && <p className="block-intro">Nothing matches “{query}”.{!isApp && ' If you need it, open an issue on GitHub.'}</p>}
-      {!q && hits.length > 12 && <button type="button" className="button button-secondary" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${hits.length}`}</button>}
+      {!isApp && !q && hits.length > 12 && <button type="button" className="button button-secondary" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${hits.length}`}</button>}
     </section>
   )
 }

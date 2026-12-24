@@ -4,6 +4,7 @@ import type { Control } from '../settings'
 import { Field, visible } from './controls'
 import { Preview } from './preview'
 import { Icon, Tabs } from './motion'
+import { useBottomSheet } from './spring'
 import { convertOne, SAVE, saveOutputs, setReading, setSettings, shareSettings, toast, useStore, type Job } from './store'
 
 export function Sheet({ id, onClose }: { id: string; onClose: () => void }) {
@@ -12,36 +13,21 @@ export function Sheet({ id, onClose }: { id: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal(); document.documentElement.classList.add('locked'); return () => document.documentElement.classList.remove('locked') }, [])
   useEffect(() => { if (!job) onClose() }, [job])
-  const close = () => {
-    const el = dialog.current!
-    el.dataset.closing = ''
-    setTimeout(() => el.close(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
-  }
-
-  // Drag down or flick to dismiss, on phones.
-  const drag = useRef<{ y: number; at: number } | null>(null)
-  const grab = (e: React.PointerEvent) => { drag.current = { y: e.clientY, at: e.timeStamp }; e.currentTarget.setPointerCapture(e.pointerId) }
-  const pull = (e: React.PointerEvent) => { if (drag.current) dialog.current!.style.translate = `0 ${Math.max(0, e.clientY - drag.current.y)}px` }
-  const drop = (e: React.PointerEvent) => {
-    if (!drag.current) return
-    const d = e.clientY - drag.current.y, v = d / Math.max(1, e.timeStamp - drag.current.at)
-    drag.current = null
-    if (d > 110 || v > 0.6) close()
-    else dialog.current!.style.translate = ''
-  }
+  const { leave, hold } = useBottomSheet(dialog, () => dialog.current?.close())
+  const close = () => leave()
 
   return (
     <dialog ref={dialog} className="sheet" aria-labelledby="sheet-title" onClose={onClose} onCancel={(e) => { e.preventDefault(); close() }} onPointerDown={(e) => { if (e.target === dialog.current) close() }}>
       {job && <div className="sheet-body">
-        <div className="sheet-grab" onPointerDown={grab} onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop} aria-hidden="true" />
+        <div className="sheet-grab" {...hold} aria-hidden="true" />
         <button type="button" className="sheet-close" onClick={close} aria-label="Close"><Icon name="close" /></button>
-        <Content job={job} close={close} />
+        <Content job={job} close={close} hold={hold} />
       </div>}
     </dialog>
   )
 }
 
-function Content({ job, close }: { job: Job; close: () => void }) {
+function Content({ job, close, hold }: { job: Job; close: () => void; hold: ReturnType<typeof useBottomSheet>['hold'] }) {
   const { jobs } = useStore()
   const groups = groupsFor(job.from, job.to)
   const [tab, setTab] = useState(groups[0]?.title ?? '')
@@ -61,7 +47,7 @@ function Content({ job, close }: { job: Job; close: () => void }) {
 
   return (
     <>
-      <header className="sheet-head">
+      <header className="sheet-head" {...hold}>
         <h2 id="sheet-title">{done ? `Your ${job.to.label} file` : `${job.from.label} to ${job.to.label}`}</h2>
         <p>{job.file.name}</p>
       </header>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Family } from '../formats'
 import { FileIcon } from './file-icon'
 import { Icon, useMagnet } from './motion'
-import { addFiles } from './store'
+import { addFiles, isApp } from './store'
 
 const VIDEO = 'video/*,.mkv,.avi,.flv,.wmv,.mts,.ts'
 /** The jobs people come for, as pictures. Each opens the right files and picks the right format. */
@@ -28,7 +28,7 @@ export function Hero({ open }: { open: (accept?: string, to?: string) => void })
   useMagnet(button)
   return (
     <section className="hero" aria-labelledby="title">
-      <h1 id="title">What do you want to convert?</h1>
+      <h1 id="title">{isApp ? 'Convert' : 'What do you want to convert?'}</h1>
       {/* The button is the way in for keyboards. The whole card takes a tap, because it looks like it should. */}
       <div className="start" onClick={() => open()}>
         <div className="fan" aria-hidden="true">

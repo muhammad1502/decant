@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="page">#F8FBFA</color>
+    <color name="page">#F2F7F5</color>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
         <!-- Cursor, selection handles and system dialogs. -->
         <item name="android:colorAccent">#0A7A67</item>

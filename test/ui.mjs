@@ -1,9 +1,9 @@
-// Checks the production build in real Chrome: node test/ui.mjs <looks|motion|flows|edits|app|offline>. Build first.
+// Checks the production build in real Chrome: node test/ui.mjs <looks|motion|flows|edits|app|native|offline>. Build first.
 // DIST=folder checks another build, such as an older release.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
-import { preview } from 'vite'
+import { createServer, preview } from 'vite'
 const only = process.argv[2]
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 const url = server.resolvedUrls.local[0]
@@ -334,7 +334,7 @@ const suites = {
   async app() {
     const page = await open({ viewport: { width: 412, height: 880 }, isMobile: true, hasTouch: true, start: () => {
       window.told = []
-      window.DecantAndroid = { create: (n) => n, write: () => true, finish: (_, good) => good, open: (f) => window.told.push(`open ${f}`), feel: (k) => window.told.push(k), bars() {} }
+      window.DecantAndroid = { create: (n) => n, write: () => true, finish: (_, good) => good, open: (f) => window.told.push(`open ${f}`), feel: (k) => window.told.push(k), bars() {}, back() {}, awake() {}, share() {}, received: () => '{"files":[]}', version: () => '0' }
     } })
     const cdp = await page.context().newCDPSession(page)
     const hold = async (locator) => {
@@ -378,7 +378,9 @@ const suites = {
     }
     await screen('home')
     check('holding a finger on the title selects nothing', !(await hold(page.locator('h1'))), await page.evaluate(() => getSelection().toString()))
-    check('no website parts in the app', !(await page.locator('a[href^="#"]:not(.skip-link), .nav a[target], #privacy').count()))
+    for (const tab of ['Formats', 'Settings']) { await page.locator('.tab-bar button', { hasText: tab }).tap(); await screen(tab.toLowerCase()) }
+    await page.locator('.tab-bar button').first().tap(); await page.waitForTimeout(400)
+    check('no website parts in the app', !(await page.locator('a[href^="#"], .nav, .footer, #privacy').count()))
     await page.evaluate(() => scrollTo(0, 0))
     await add(page, 'rich-jpg.jpg')
     await screen('one file')
@@ -414,10 +416,176 @@ const suites = {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/sound.png` })
     await page.keyboard.press('Escape'); await page.waitForTimeout(400)
     await page.evaluate(() => { const s = document.documentElement.style; s.setProperty('--top', '40px'); s.setProperty('--bottom', '24px') })
-    const fit = await page.evaluate(() => ({ brand: document.querySelector('.brand').getBoundingClientRect().top, button: innerHeight - document.querySelector('.button-pour').getBoundingClientRect().bottom }))
-    check('nothing hides under the phone’s bars', fit.brand >= 40 && fit.button >= 24, JSON.stringify(fit))
+    const fit = await page.evaluate(() => ({ title: document.querySelector('.bar-title').getBoundingClientRect().top, button: innerHeight - document.querySelector('.button-pour').getBoundingClientRect().bottom }))
+    check('nothing hides under the phone’s bars', fit.title >= 40 && fit.button >= 24, JSON.stringify(fit))
     check('every control shows a press', !still.size, still.size ? `not ${[...still].join(', ')}` : tapped.size)
     check('no errors on the page', !page.problems.length, [...new Set(page.problems)].join(' | '))
+  },
+
+  /** What the Android app adds: its own places, Back, and files going in and out. The Android side is played by a stand-in. */
+  async native() {
+    const start = () => {
+      window.told = []
+      const say = (name) => (...a) => { window.told.push([name, ...a].join(' ')) }
+      window.DecantAndroid = { create: (n, share) => { say('create')(n, share); return `content://x/${n}` }, write: () => true, finish: (_, good) => good, open: say('open'), share: say('share'), feel: say('feel'), awake: say('awake'), back: say('back'), bars() {}, version: () => '9.9',
+        received: () => { const r = window.incoming ?? '{"files":[]}'; window.incoming = undefined; return r } }
+    }
+    const phone = { viewport: { width: 412, height: 880 }, isMobile: true, hasTouch: true, start }
+    const last = (page, name) => page.evaluate((n) => window.told.findLast((t) => t.startsWith(n)), name)
+    const back = async (page) => { const r = await page.evaluate(() => decantBack.go()); await page.waitForTimeout(500); return r }
+    const place = (page) => page.locator('.tab-bar [aria-current]').textContent()
+
+    const flows = async () => {
+      const page = await open(phone)
+      check('starts on Convert, and Back is left to Android', (await place(page)) === 'Convert' && (await last(page, 'back')) === 'back ', await last(page, 'back'))
+      await page.evaluate(() => scrollTo(0, 200)); await page.waitForTimeout(150)
+      const left = await page.evaluate(() => scrollY)
+      await page.locator('.tab-bar button').nth(1).tap(); await page.waitForTimeout(400)
+      check('a new place starts at its top', (await page.evaluate(() => scrollY)) === 0)
+      await page.getByRole('textbox', { name: /Search formats/ }).fill('hei'); await page.waitForTimeout(200)
+      check('the search field is always there and works', /HEIC/.test(await page.locator('.formats').textContent()))
+      check('Back leads to the first place before leaving', (await last(page, 'back')) === 'back screen' && (await back(page)) === 'done' && (await place(page)) === 'Convert')
+      check('a place is found as it was left', left > 20 && (await page.evaluate(() => scrollY)) === left, left)
+      check('then Back leaves', (await back(page)) === 'leave')
+
+      await page.locator('.tab-bar button').nth(2).tap(); await page.waitForTimeout(300)
+      const theme = () => page.evaluate(() => document.documentElement.dataset.theme)
+      const saved = () => page.evaluate(() => localStorage.getItem('theme-mode'))
+      await page.getByRole('radio', { name: 'Dark' }).tap(); await page.waitForTimeout(800)
+      check('Dark is kept', (await theme()) === 'dark' && (await saved()) === 'dark')
+      check('the phone’s bars get the color of the page', await page.evaluate(() => { const c = document.createElement('i'); c.style.color = document.querySelector('meta[name=theme-color]').content; document.body.append(c); const r = getComputedStyle(c).color; c.remove(); return r === getComputedStyle(document.body).backgroundColor }))
+      await page.getByRole('radio', { name: 'Match phone' }).tap(); await page.waitForTimeout(800)
+      check('Match phone goes back to the phone’s theme', (await theme()) === 'light' && (await saved()) === null)
+      await page.evaluate(() => decantNight(true)); await page.waitForTimeout(800)
+      check('and follows when the phone turns dark', (await theme()) === 'dark')
+      await page.evaluate(() => decantNight(false)); await page.waitForTimeout(800)
+      check('settings show the version', /9\.9/.test(await page.locator('.block').textContent()))
+
+      // Files from another app.
+      await page.route('**/received/0', (r) => r.fulfill({ path: files('rich-jpg.jpg')[0], contentType: 'application/octet-stream' }))
+      await page.route('**/received/1', (r) => r.fulfill({ status: 404 }))
+      await page.evaluate(() => { window.incoming = JSON.stringify({ files: [{ path: '/received/0', name: 'Holiday.jpg', type: 'image/jpeg' }], to: 'webp' }); return decantReceive() }); await page.waitForTimeout(500)
+      check('a file from another app arrives with its name', (await page.locator('.job-name').textContent()) === 'Holiday.jpg')
+      check('a shortcut picks the format', /WEBP/.test(await page.locator('.tile[aria-pressed=true]').textContent()))
+      check('the tab bar steps aside while files are open', !(await page.locator('.tab-bar').count()))
+      await page.evaluate(() => { window.incoming = JSON.stringify({ files: [{ path: '/received/1', name: 'Gone.jpg', type: 'image/jpeg' }] }); return decantReceive() }); await page.waitForTimeout(300)
+      check('a file that was taken back is explained', /could not be opened/.test(await page.locator('.toast').textContent()) && (await page.locator('.job').count()) === 1)
+
+      // Back closes the top layer only, and a sheet gives way first.
+      for (const [name, open, sheet] of [['the format list', () => page.locator('.tile-more').tap(), '.menu'], ['settings', () => page.getByRole('button', { name: /^Settings for/ }).tap(), 'dialog[open]']]) {
+        await open(); await page.waitForTimeout(700)
+        const told = await last(page, 'back')
+        const width = () => page.locator(sheet).evaluate((e) => e.getBoundingClientRect().width)
+        const full = await width()
+        await page.evaluate(() => decantBack.move(1)); const pulled = await width()
+        await page.evaluate(() => decantBack.cancel()); await page.waitForTimeout(800)
+        check(`${name} follows the Back gesture and returns`, told === 'back sheet' && Math.abs(pulled / full - 0.9) < 0.01 && (await width()) === full, `${told} ${full} ${pulled} ${await width()}`)
+        await back(page)
+        check(`Back closes ${name} and keeps the file`, !(await page.locator(sheet).count()) && (await page.locator('.job').count()) === 1 && (await last(page, 'back')) === 'back screen', await last(page, 'back'))
+      }
+      await page.getByRole('button', { name: /^Settings for/ }).tap(); await page.waitForTimeout(600)
+      await page.locator('.sheet select').first().tap(); await page.waitForTimeout(500)
+      check('Back asks for a real key when a dropdown is open', (await page.evaluate(() => decantBack.go())) === 'key')
+      await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+      check('and the sheet stays', (await page.locator('dialog[open]').count()) === 1)
+      await back(page)
+
+      // The picked picture travels, the screen stays on, and the result can be sent on.
+      const seen = page.evaluate(() => new Promise((ok) => { const from = performance.now(); const look = () => { const names = document.getAnimations().map((a) => a.effect?.pseudoElement ?? '').filter((n) => n.includes('(made)')); if (names.length) ok(true); else if (performance.now() - from > 4000) ok(false); else requestAnimationFrame(look) }; look() }))
+      await page.locator('.button-pour').tap()
+      check('the picked format travels to the next screen', await seen)
+      await page.waitForSelector('[data-phase=done]', { timeout: 60000 }); await page.waitForTimeout(400)
+      const awake = await page.evaluate(() => window.told.filter((t) => t.startsWith('awake')))
+      check('the screen stays on while converting, and not after', awake.includes('awake true') && awake.at(-1) === 'awake false', awake)
+      await page.getByRole('button', { name: 'Share' }).tap(); await page.waitForTimeout(500)
+      check('Share hands the file to Android without saving it', (await last(page, 'create')) === 'create Holiday.webp true' && (await last(page, 'share')) === 'share ["content://x/Holiday.webp"]', `${await last(page, 'create')} ${await last(page, 'share')}`)
+      check('Back returns to the start and offers Undo', (await back(page)) === 'done' && (await place(page)) === 'Convert' && /Undo/.test(await page.locator('.toast').textContent()))
+      check('no errors in the app', !page.problems.filter((p) => !/404/.test(p)).length, page.problems.join(' | '))
+    }
+
+    const shapes = async (colorScheme) => {
+      const page = await open({ ...phone, colorScheme })
+      await page.evaluate(axe)
+      const look = async (name) => {
+        await page.waitForTimeout(700)
+        const r = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }))
+        check(`${colorScheme} ${name}: axe`, !r.violations.length, r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target + ' ' + (n.any[0]?.message ?? '')).join(' | ')}`).join('\n   '))
+        // Android asks for 48, and counts the space around a control that also takes the tap.
+        const small = await page.evaluate(() => [...(document.querySelector('dialog[open], .menu') ?? document).querySelectorAll('button:not(:disabled), a[href], select, input:not([type=file]), .menu-item')].filter((e) => e.checkVisibility()).map((e) => [e, (e.closest('.tabs, .join, .compare') ?? e).getBoundingClientRect()]).filter(([, b]) => Math.min(b.width, b.height) < 47.5).map(([e, b]) => `${e.className || e.type} ${Math.round(b.width)}x${Math.round(b.height)}`))
+        check(`${colorScheme} ${name}: nothing smaller than 48 to press`, !small.length, [...new Set(small)].join(', '))
+        for (const [width, height] of [[320, 640], [880, 412], [1280, 800], [412, 880]]) {
+          await page.setViewportSize({ width, height }); await page.waitForTimeout(120)
+          const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+          check(`${colorScheme} ${name} ${width}: nothing scrolls sideways`, w <= 0, w)
+        }
+      }
+      await look('convert')
+      for (const [i, n] of [[1, 'formats'], [2, 'settings']]) { await page.locator('.tab-bar button').nth(i).tap(); await look(n) }
+      await add(page, 'jpg.jpg'); await look('one file')
+      await page.locator('.tile-more').tap(); await look('all formats'); await back(page)
+      await page.getByRole('button', { name: /^Settings for/ }).tap(); await page.waitForSelector('.compare img, .preview-stage > img', { timeout: 30000 }); await look('file settings'); await back(page)
+      await convertAll(page); await look('done')
+      await add(page, 'docx.docx', 'mp3.mp3'); await look('several files')
+    }
+    /** Moves as on iOS: by Apple's springs, from where the finger is, and out of the thing that was pressed. */
+    const motion = async () => {
+      const vite = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', logLevel: 'error' })
+      const { springAt } = await vite.ssrLoadModule('/src/ui/spring.ts')
+      const page = await open(phone)
+      for (const [name, bounce, time] of [['smooth', 0, 0.75], ['snappy', 0.15, 0.65], ['bouncy', 0.3, 0.8]]) {
+        const points = (await page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(`--${n}-curve`), name)).match(/[\d.]+/g).map(Number)
+        const off = Math.max(...points.map((v, i) => Math.abs(v - (1 - springAt((time * i) / (points.length - 1), 1, 0, 0.5, bounce)))))
+        check(`the ${name} curve is Apple’s spring`, points.length > 30 && off < 0.005, off.toFixed(4))
+      }
+      await vite.close()
+      /** Follows one number, frame by frame, while something happens. */
+      const watch = async (what, act, ms = 700) => {
+        const seen = page.evaluate(([code, ms]) => new Promise((ok) => { const f = new Function('return ' + code), out = [], t0 = performance.now(); const look = () => { let v = null; try { v = f() } catch { /* not there yet */ } if (v !== null) out.push(v); if (performance.now() - t0 < ms) requestAnimationFrame(look); else ok(out) }; look() }), [what, ms])
+        await act(); return seen
+      }
+      const travel = (part) => `(() => { const a = document.getAnimations().find((x) => x.effect.pseudoElement === '::view-transition-${part}(root)'); return a ? parseFloat(getComputedStyle(document.documentElement, a.effect.pseudoElement).translate) : null })()`
+      const falls = (l) => l.length > 3 && l.every((v, i) => !i || v <= l[i - 1] + 0.01), rises = (l) => l.length > 3 && l.every((v, i) => !i || v >= l[i - 1] - 0.01)
+      const into = await watch(travel('new'), () => page.setInputFiles('input[type=file]', files('jpg.jpg', 'docx.docx', 'mp3.mp3')))
+      check('files slide in from the right', falls(into) && into[0] > 50, into.slice(0, 5)); await page.waitForTimeout(500)
+      const slide = await watch("(() => { const r = document.querySelectorAll('.job')[1].getBoundingClientRect(); return r.top })()", () => page.locator('.job-remove').first().tap())
+      check('the rows below a removed file slide up and do not jump', new Set(slide.map(Math.round)).size > 8, new Set(slide.map(Math.round)).size)
+      const out = await watch(travel('old'), () => page.locator('.bar [data-back]').tap())
+      check('and leave to the right', rises(out) && out.at(-1) > 90, out.slice(0, 5)); await page.waitForTimeout(400)
+
+      await add(page, 'jpg.jpg'); await page.waitForTimeout(700)
+      const cdp = await page.context().newCDPSession(page)
+      const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] })
+      for (const [name, sheet, show] of [['settings', '.sheet', () => page.getByRole('button', { name: /^Settings for/ }).tap()], ['the format list', '.menu', () => page.locator('.tile-more').tap()]]) {
+        const y = () => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().top : null }, sheet)
+        await show(); await page.waitForTimeout(900)
+        const top = await y(), at = top + 12
+        await touch('touchStart', at); await touch('touchMove', at + 60); await touch('touchMove', at + 100); await page.waitForTimeout(150)
+        const down = await y() - top
+        await touch('touchMove', at - 40); await page.waitForTimeout(50); const up = await y() - top
+        await touch('touchEnd'); await page.waitForTimeout(700)
+        check(`${name}: stays under the finger, and gives a little upwards`, Math.abs(down - 94) < 1 && up < 0 && up > -40, `${down} ${up}`)
+        check(`${name}: returns when let go early`, Math.abs(await y() - top) < 1, `${await y()} ${top}`)
+        await touch('touchStart', at)
+        for (let i = 1; i <= 5; i++) { await touch('touchMove', at + i * 24); await page.waitForTimeout(12) }
+        const path = await watch(`(() => { const e = document.querySelector('${sheet}'); return e?.checkVisibility() ? e.getBoundingClientRect().top : null })()`, () => touch('touchEnd'), 600)
+        check(`${name}: a flick sends it away without stopping first`, (await y()) === null || !(await page.locator(`${sheet}:visible`).count()), path.slice(0, 6)); check(`${name}: and it only moves down`, rises(path), path.map(Math.round))
+        await page.waitForTimeout(300)
+      }
+      await page.getByRole('button', { name: /^Settings for/ }).tap(); await page.waitForTimeout(800)
+      await page.locator('.sheet-close').tap(); await page.waitForTimeout(60)
+      check('a sheet can be closed while it still moves', await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 600 }).then(() => true, () => false))
+      check('no errors while moving', !page.problems.length, page.problems.join(' | '))
+
+      // On the website the search button turns into the field. The finger is on its right end, so that end stays.
+      const site = await open({ ...phone, start: undefined })
+      const button = site.locator('.search .icon-button'); await button.scrollIntoViewIfNeeded(); await site.waitForTimeout(500)
+      const before = await button.boundingBox()
+      const grow = site.evaluate(() => new Promise((ok) => { const box = document.querySelector('.search'), icon = box.querySelector('.icon-button'), out = [], t0 = performance.now(); const look = () => { const b = box.getBoundingClientRect(); out.push([b.left, b.right, icon.getBoundingClientRect().left]); if (performance.now() - t0 < 900) requestAnimationFrame(look); else ok(out) }; look() }))
+      await button.tap(); const steps = await grow
+      check('the search field grows out of its button, to the left', falls(steps.map(([l]) => l)) && steps[0][0] - steps.at(-1)[0] > 200 && steps.every(([, r, i]) => Math.abs(r - steps[0][1]) < 1 && Math.abs(i - before.x) < 1), before.x + ' ' + steps.filter((_, i) => i % 6 === 0).map((s) => s.map(Math.round)).join(' | '))
+    }
+    await Promise.all([flows(), shapes('light'), shapes('dark')])
+    await motion()
   },
 
   async offline() {
