@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react'
-import { zip } from 'fflate'
 import { canConvert, candidates, defaultTarget, format, isClean, type Format } from '../formats'
 import type { Checked, MetaReport } from '../clean'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
@@ -220,7 +219,7 @@ export function stopAll() {
 }
 
 /** Set by the Android app, whose web view can't download. See android/app/src/main/java. */
-const android = (window as { DecantAndroid?: { create(name: string): string; write(file: string, base64: string): boolean; finish(file: string, good: boolean): boolean; open(file: string): void; feel(kind: string): void } }).DecantAndroid
+const android = (window as { DecantAndroid?: { create(name: string): string; write(file: string, base64: string): boolean; finish(file: string, good: boolean): boolean; open(file: string): void; feel(kind: string): void; shared?(): string; clearShared?(): void } }).DecantAndroid
 export const isAndroidApp = !!android
 /** Also true for the site installed on a home screen. Set in public/theme-init.js. */
 export const isApp = 'app' in document.documentElement.dataset
@@ -260,15 +259,45 @@ export function save(blob: Blob, name: string) {
 export async function saveOutputs(outputs: Output[], name: string) {
   if (outputs.length === 1) return save(outputs[0].blob, outputs[0].name)
   const used = new Set<string>()
-  const files: Record<string, [Uint8Array, { level: 0 }]> = {}
+  const files: { name: string; blob: Blob }[] = []
   for (const o of outputs) {
     let n = o.name
     for (let i = 2; used.has(n.toLowerCase()); i++) n = o.name.replace(/(\.[^.]+)?$/, ` (${i})$1`)
     used.add(n.toLowerCase())
-    files[n] = [new Uint8Array(await o.blob.arrayBuffer()), { level: 0 }]
+    files.push({ name: n, blob: o.blob })
   }
-  const bytes = await new Promise<Uint8Array>((ok, no) => zip(files, (e, d) => (e ? no(e) : ok(d))))
-  save(new Blob([bytes as BlobPart], { type: 'application/zip' }), `${name}.zip`)
+  // The archive points at the files instead of copying them, so a large batch never sits in memory twice.
+  try {
+    const { makeZip } = await import('../clean/zip')
+    save(await makeZip(files), `${name}.zip`)
+  } catch (e) { toast(e instanceof Error ? e.message : 'The ZIP could not be made.') }
+}
+
+/**
+ * Files shared in from another app: by the Android app (fetched from /shared/<index>), or by the installed
+ * web app's share target (kept by the service worker in the decant-shared cache).
+ */
+export async function receiveShared() {
+  const files: File[] = []
+  try {
+    if (android?.shared) {
+      const list = JSON.parse(android.shared()) as { name: string; type: string }[]
+      for (let i = 0; i < list.length; i++) {
+        const blob = await (await fetch(`/shared/${i}`)).blob()
+        files.push(new File([blob], list[i].name, { type: list[i].type || blob.type }))
+      }
+      android.clearShared?.()
+    } else if (new URLSearchParams(location.search).has('shared') && 'caches' in window) {
+      history.replaceState(null, '', location.pathname)
+      const cache = await caches.open('decant-shared')
+      for (const req of await cache.keys()) {
+        const res = (await cache.match(req))!
+        files.push(new File([await res.blob()], decodeURIComponent(res.headers.get('x-name') ?? 'shared'), { type: res.headers.get('content-type') ?? '' }))
+        await cache.delete(req)
+      }
+    }
+  } catch { toast('The shared files could not be read.') }
+  if (files.length) addFiles(files)
 }
 
 export const allOutputs = () => (state.joined ? [state.joined] : state.jobs.flatMap((j) => j.outputs))

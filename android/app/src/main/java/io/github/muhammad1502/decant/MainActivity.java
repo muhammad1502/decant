@@ -31,6 +31,9 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.io.OutputStream;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,6 +51,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> picking;
     private int top, bottom;
     private boolean ready;
+    /** Files shared in from another app, served to the page at /shared/<index>. */
+    private final List<Uri> shared = new ArrayList<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -77,6 +82,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        takeShared(getIntent());
         open();
         // The document converter uses a WebAssembly feature that arrived in version 137.
         var engine = WebView.getCurrentWebViewPackage();
@@ -111,6 +117,7 @@ public class MainActivity extends Activity {
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
             if (!HOST.equals(url.getHost())) return null;
+            if (url.getPath().startsWith("/shared/")) return sharedFile(url.getLastPathSegment());
             String path = url.getPath().equals("/") ? "index.html" : url.getPath().substring(1);
             String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");
             try {
@@ -154,6 +161,41 @@ public class MainActivity extends Activity {
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
             try { startActivityForResult(pick, 1); } catch (ActivityNotFoundException e) { picking = null; return false; }
             return true;
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (takeShared(intent) && web != null) web.evaluateJavascript("window.decantShared && window.decantShared()", null);
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean takeShared(Intent intent) {
+        if (intent == null) return false;
+        List<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (one != null) uris.add(one);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+            ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) uris.addAll(many);
+        }
+        if (uris.isEmpty()) return false;
+        synchronized (shared) { shared.clear(); shared.addAll(uris); }
+        return true;
+    }
+
+    /** Streams a shared file to the page, so it never has to pass through a string. */
+    private WebResourceResponse sharedFile(String index) {
+        try {
+            Uri file;
+            synchronized (shared) { file = shared.get(Integer.parseInt(index)); }
+            String type = getContentResolver().getType(file);
+            InputStream in = getContentResolver().openInputStream(file);
+            return new WebResourceResponse(type != null ? type : "application/octet-stream", null, 200, "OK",
+                    Map.of("Cross-Origin-Resource-Policy", "same-origin"), in);
+        } catch (Exception e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(), null);
         }
     }
 
@@ -229,6 +271,29 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "No app on this phone opens this kind of file.", Toast.LENGTH_LONG).show();
                 }
             });
+        }
+
+        /** The files shared in, as [{ "name": …, "type": … }]. Each is fetched from /shared/<index>. */
+        @JavascriptInterface public String shared() {
+            StringBuilder out = new StringBuilder("[");
+            synchronized (shared) {
+                for (int i = 0; i < shared.size(); i++) {
+                    Uri file = shared.get(i);
+                    String name = "shared-" + (i + 1);
+                    try (android.database.Cursor c = getContentResolver().query(file, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                        if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+                    } catch (Exception ignored) { }
+                    String type = getContentResolver().getType(file);
+                    out.append(i > 0 ? "," : "").append("{\"name\":").append(org.json.JSONObject.quote(name))
+                            .append(",\"type\":").append(org.json.JSONObject.quote(type != null ? type : "")).append('}');
+                }
+            }
+            return out.append(']').toString();
+        }
+
+        /** Called once the page has read the shared files. */
+        @JavascriptInterface public void clearShared() {
+            synchronized (shared) { shared.clear(); }
         }
 
         @JavascriptInterface public void feel(String kind) {

@@ -10,7 +10,7 @@ import { FormatsList } from './ui/formats-list'
 import { Sheet } from './ui/sheet'
 import { About } from './ui/about'
 import { Icon } from './ui/motion'
-import { feel, isApp, useStore } from './ui/store'
+import { feel, isApp, receiveShared, useStore } from './ui/store'
 
 type Tab = 'convert' | 'formats' | 'about'
 const TABS: { id: Tab; label: string; icon: 'convert' | 'grid' | 'info' }[] = [
@@ -94,4 +94,6 @@ if (isApp) {
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
+;(window as { decantShared?: () => void }).decantShared = () => void receiveShared()
+void receiveShared()
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {})

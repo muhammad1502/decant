@@ -10,6 +10,12 @@ for (const [name, size] of [['icon-192', 192], ['icon-512', 512], ['apple-touch-
   await page.setContent(`<style>body{margin:0;background:#0d1a17}svg{display:block;width:100vw}</style>${icon}`)
   await page.screenshot({ path: `public/${name}.png` })
 }
+// Maskable: Android crops this to a circle or squircle, so the mark sits inside the middle 80% and the
+// background reaches every edge.
+const mark = icon.match(/<rect x=[\s\S]*\/>/)[0]
+await page.setViewportSize({ width: 512, height: 512 })
+await page.setContent(`<style>body{margin:0}svg{display:block;width:100vw}</style><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#0d1a17"/><g transform="translate(16 16) scale(.8) translate(-16 -16)">${mark}</g></svg>`)
+await page.screenshot({ path: 'public/icon-maskable-512.png' })
 const capsules = [['#86e2cb', 26], ['#cde6a3', 40], ['#fddf93', 16], ['#f68b79', 34], ['#caaad5', 24]]
 await page.setViewportSize({ width: 1200, height: 630 })
 await page.setContent(`<style>@font-face{font-family:I;src:url(data:font/woff2;base64,${font});font-weight:100 900}
