@@ -81,7 +81,7 @@ function Content({ job, close, hold }: { job: Job; close: () => void; hold: Retu
         </div>
         {done
           ? <button type="button" className="button" onClick={() => saveOutputs(job.outputs, job.file.name)}><Icon name="down" />{SAVE}</button>
-          : <button type="button" className="button" onClick={() => { convertOne(job.id); close() }}><Icon name="convert" />{isClean(job.to) ? 'Clean' : 'Convert'}</button>}
+          : <button type="button" className="button" onClick={() => { convertOne(job.id); close() }}><Icon name={isClean(job.to) ? 'eraser' : 'convert'} />{isClean(job.to) ? 'Clean' : 'Convert'}</button>}
       </footer>
     </>
   )

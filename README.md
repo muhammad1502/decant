@@ -15,7 +15,7 @@ npm run dev
 
 ## Android
 
-[Download the APK](https://github.com/muhammad1502/decant/raw/android-apk/Decant-1.5.0.apk). It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder or sent on with Share. Files can come from the Share menu of any app, and a long press on the icon offers four common conversions. Documents need Android System WebView 137 or newer, which the Play Store keeps up to date.
+[Download the APK](https://github.com/muhammad1502/decant/raw/android-apk/Decant-1.6.0.apk). It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder or sent on with Share. Files can come from the Share menu of any app, and a long press on the icon offers cleaning a photo and four common conversions. Photos and videos also get “Clean with Decant” in the Share menu. Documents need Android System WebView 137 or newer, which the Play Store keeps up to date.
 
 To build it, run `npm run build`, then `gradle assembleRelease` in `android/` with the Android SDK installed. Put your signing key's `storeFile`, `password` and `alias` in `android/key.properties`; without it the APK is unsigned.
 
@@ -24,6 +24,7 @@ To build it, run `npm run build`, then `gradle assembleRelease` in `android/` wi
 - 190 formats. The list, and what each one can become, is on the page and in [`src/formats.ts`](src/formats.ts).
 - Settings for each conversion, with a live preview, the real output size, and a before and after slider for pictures.
 - Many files at once, each to its own format, saved together as a ZIP. Pictures and documents can be joined into one PDF.
+- Clean, a place of its own, shows what a photo or video says about where, when and how it was made, and takes it out: location, camera, dates, names, AI data and Content Credentials. JPEG, PNG, WebP, GIF, MP4 and MOV keep every pixel. HEIC, AVIF, TIFF, BMP and ICO are saved again as new pictures. Each finished file is read back to check. It comes from [plainframe](https://github.com/muhammad1502/plainframe).
 - Works offline once each converter has been used.
 - Light and dark themes, keyboard control, and reduced motion.
 
@@ -35,6 +36,7 @@ How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).
 - Old Word and PowerPoint files (`.doc`, `.ppt`), Apple Pages and Keynote can't be read.
 - PDF to Word rebuilds the text, not the page layout. Scanned pages have no text to rebuild, because there is no text recognition.
 - Files over about 2 GB don't fit in a browser's memory. Long videos take much longer than in a desktop app.
+- Clean can't take out what the picture itself shows, or watermarks hidden in its pixels, such as Google SynthID.
 - JPEG XL files are saved without a color profile, so wide color photos can look slightly different.
 
 ## How it is built

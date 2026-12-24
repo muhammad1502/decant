@@ -46,10 +46,18 @@ Passing means the file was made, is not empty, and starts with the right signatu
 - A PDF of only words can't be made much smaller. When a limit can't be met, the app says so and names the smallest size it reached.
 - The samples were made by the test itself. Real photos and films pack differently.
 
+## Clean
+
+- Checks passed: 33 of 33. Samples with location, camera, dates, names, AI settings and Content Credentials added are cleaned in Chrome, then read again to see that nothing is left.
+- A cleaned JPEG holds the same picture data byte for byte, and a cleaned MP4 the same video data.
+- Pictures drawn again: AVIF, TIFF, BMP and ICO in these checks, and one 12 megapixel HEIC by hand. That HEIC was a plain test picture, not a photo from a phone.
+- The same code reads the file before and after, so a kind of detail it doesn't know would not be reported either.
+- Watermarks in the pixels, such as Google SynthID, stay. "Change the fingerprint" was checked for its looks and size, not against any service that matches pictures.
+
 ## Interface
 
-- Checks passed: 385 of 385, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
-- Accessibility: axe reported 0 pages with problems out of 28. No screen reader user has tried it.
+- Checks passed: 443 of 443, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
+- Accessibility: axe reported 0 pages with problems out of 36. No screen reader user has tried it.
 - Frames: hero 60 fps, converting 60 fps. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: none
 
@@ -59,12 +67,12 @@ Checked on the page as the Android app shows it, with touch input, on eight scre
 
 - Kinds of element that flashed when tapped, on the start screen: 54, now 0.
 - Kinds of label that a long press could select, on the start screen: 20, now 0. Text fields and the text of a converted file can still be selected.
-- Kinds of control pressed: 17. All of them show the press.
+- Kinds of control pressed: 18. All of them show the press.
 - **Why this can't be 100x:** a flaw can only be removed once. After zero there is nothing left to divide, so no ratio exists. The number that can be checked is how many flaws are left in what was tested, and that is 0. Taste can't be measured at all.
 - Motion: the three spring curves match Apple's published formula to within 0.005, a sheet stays under the finger to the pixel, and a flick carries its speed on. Checked frame by frame.
-- Everything to press is at least 48 pixels in both directions, on eight screens in both themes, as Android's quality guide asks.
+- Everything to press is at least 48 pixels in both directions, on twelve screens in both themes, as Android's quality guide asks.
 - Follows Android's guides for the Back gesture, sharing, shortcuts and edge-to-edge screens, and Apple's for tab bars, sheets and motion.
-- On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its four shortcuts are registered.
+- On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its five shortcuts are registered, and “Clean with Decant” is offered for pictures and videos only.
 - Not checked: how it looks and feels in a hand, and the Back gesture, sharing and shortcuts from start to end on Android. The emulator has no hardware acceleration, and its own web view crashes within a minute, with older versions too. The page's half of each was tested with a stand-in for Android.
 
 ## Speed

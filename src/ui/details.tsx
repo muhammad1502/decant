@@ -9,7 +9,7 @@ function summary(job: Job) {
   if (job.found === null) return 'Decant can’t read the details in this kind of file.'
   const groups = job.found.groups.filter((g) => g.key !== 'icc')
   if (!groups.length) return 'Nothing about where, when or how it was made.'
-  const named = groups.slice(0, 2).map((g) => g.title.toLowerCase())
+  const named = groups.slice(0, 2).map((g, i) => (i && !/^(AI|XMP|Content)/.test(g.title) ? g.title.toLowerCase() : g.title))
   const rest = job.found.count - groups.slice(0, 2).reduce((n, g) => n + Math.max(1, g.items.length), 0)
   return `${named.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`.replace(/^./, (c) => c.toUpperCase())
 }

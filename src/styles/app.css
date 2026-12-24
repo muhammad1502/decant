@@ -413,6 +413,8 @@ input[type='range']:focus-visible { outline-offset: 0; border-radius: 10px; }
 
 .switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 99px; background: color-mix(in oklab, var(--text-2) 72%, var(--panel)); cursor: pointer; transition: background-color 0.3s; }
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 99px; background: #fff; box-shadow: 0 2px 5px hsl(160 45% 14% / 0.3); transition: left var(--snappy), width 0.3s var(--ease), height 0.3s var(--ease), top 0.3s var(--ease); }
+/* A finger gets 48 pixels, more than is drawn. */
+.switch::before, .toast button::before { content: ''; position: absolute; inset: -8px 0; }
 .switch:checked { background: #0a7a67; }
 .switch:checked::after { left: 23px; }
 .switch:active::after { width: 32px; height: 23px; top: 4.5px; }
@@ -466,7 +468,7 @@ input[type='color']::-webkit-color-swatch { border: 1.5px solid var(--fill-stron
 .veil[data-over] { opacity: 1; visibility: visible; }
 .veil[data-over] p { scale: 1; }
 .toast { position: fixed; bottom: calc(96px + var(--bottom)); left: 50%; z-index: 70; translate: -50% 16px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 24px; background: var(--text); color: var(--bg); font-size: 15px; font-weight: 500; line-height: 1.4; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
-.toast button { margin: -6px -8px -6px 12px; padding: 6px 12px; border-radius: 99px; background: color-mix(in oklab, var(--bg) 18%, transparent); font-weight: 600; }
+.toast button { position: relative; margin: -6px -8px -6px 12px; padding: 6px 12px; border-radius: 99px; background: color-mix(in oklab, var(--bg) 18%, transparent); font-weight: 600; }
 .toast[data-on] { opacity: 1; visibility: visible; translate: -50% 0; animation: toast-in var(--smooth); }
 @keyframes toast-in { from { translate: -50% 24px; opacity: 0; } }
 

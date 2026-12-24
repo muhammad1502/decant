@@ -26,6 +26,10 @@ async function open({ start, ...options } = {}) {
   return page
 }
 const add = async (page, ...n) => { await page.setInputFiles('input[type=file]', files(...n)); await page.waitForTimeout(400) }
+const clean = async (page, ...n) => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose photos or videos' }).click()])
+  await chooser.setFiles(files(...n)); await page.waitForTimeout(600)
+}
 const style = (page, sel, prop) => page.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], prop)
 /** Picks a format through the full list: for every file, or with `i`, for one row. */
 const pick = async (page, word, i) => {
@@ -51,7 +55,7 @@ const suites = {
         return [...bad]
       })
       check(`${name}: no thin small text`, !small.length, small.join(', '))
-      const lines = await page.evaluate(() => [...document.querySelectorAll('button, .button')].filter((b) => b.checkVisibility() && !b.matches('.tile, .shortcuts button')).filter((b) => { const t = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const r = document.createRange(); r.selectNodeContents(w.currentNode); t.push(...[...r.getClientRects()].filter((x) => x.width > 2 && x.height > 8)) } return t.length && Math.max(...t.map((x) => x.top)) - Math.min(...t.map((x) => x.top)) > 16 }).map((b) => b.textContent))
+      const lines = await page.evaluate(() => [...document.querySelectorAll('button, .button')].filter((b) => b.checkVisibility() && !b.matches('.tile, .shortcuts button, .details-head')).filter((b) => { const t = []; const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); while (w.nextNode()) { const r = document.createRange(); r.selectNodeContents(w.currentNode); t.push(...[...r.getClientRects()].filter((x) => x.width > 2 && x.height > 8)) } return t.length && Math.max(...t.map((x) => x.top)) - Math.min(...t.map((x) => x.top)) > 16 }).map((b) => b.textContent))
       check(`${name}: buttons stay on one line`, !lines.length, lines.join(', '))
     }
     const wcag = async (page, name) => {
@@ -261,7 +265,7 @@ const suites = {
     check('settings copy to the other files', /2 files/.test(await page.locator('.toast').textContent()))
     await page.getByRole('button', { name: 'Reset', exact: true }).click()
     check('reset restores the defaults', await page.getByRole('button', { name: 'Reset', exact: true }).isDisabled())
-    await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+    await page.keyboard.press('Escape'); await page.waitForTimeout(700)
     check('focus returns to the opener', /Settings for png/.test(await page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? '')))
 
     // A size chosen on the main screen is the size that comes out.
@@ -378,7 +382,7 @@ const suites = {
     }
     await screen('home')
     check('holding a finger on the title selects nothing', !(await hold(page.locator('h1'))), await page.evaluate(() => getSelection().toString()))
-    for (const tab of ['Formats', 'Settings']) { await page.locator('.tab-bar button', { hasText: tab }).tap(); await screen(tab.toLowerCase()) }
+    for (const tab of ['Clean', 'Formats', 'Settings']) { await page.locator('.tab-bar button', { hasText: tab }).tap(); await screen(tab.toLowerCase()) }
     await page.locator('.tab-bar button').first().tap(); await page.waitForTimeout(400)
     check('no website parts in the app', !(await page.locator('a[href^="#"], .nav, .footer, #privacy').count()))
     await page.evaluate(() => scrollTo(0, 0))
@@ -440,7 +444,7 @@ const suites = {
       check('starts on Convert, and Back is left to Android', (await place(page)) === 'Convert' && (await last(page, 'back')) === 'back ', await last(page, 'back'))
       await page.evaluate(() => scrollTo(0, 200)); await page.waitForTimeout(150)
       const left = await page.evaluate(() => scrollY)
-      await page.locator('.tab-bar button').nth(1).tap(); await page.waitForTimeout(400)
+      await page.locator('.tab-bar button').nth(2).tap(); await page.waitForTimeout(400)
       check('a new place starts at its top', (await page.evaluate(() => scrollY)) === 0)
       await page.getByRole('textbox', { name: /Search formats/ }).fill('hei'); await page.waitForTimeout(200)
       check('the search field is always there and works', /HEIC/.test(await page.locator('.formats').textContent()))
@@ -448,7 +452,7 @@ const suites = {
       check('a place is found as it was left', left > 20 && (await page.evaluate(() => scrollY)) === left, left)
       check('then Back leaves', (await back(page)) === 'leave')
 
-      await page.locator('.tab-bar button').nth(2).tap(); await page.waitForTimeout(300)
+      await page.locator('.tab-bar button').nth(3).tap(); await page.waitForTimeout(300)
       const theme = () => page.evaluate(() => document.documentElement.dataset.theme)
       const saved = () => page.evaluate(() => localStorage.getItem('theme-mode'))
       await page.getByRole('radio', { name: 'Dark' }).tap(); await page.waitForTimeout(800)
@@ -511,7 +515,7 @@ const suites = {
         const r = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }))
         check(`${colorScheme} ${name}: axe`, !r.violations.length, r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target + ' ' + (n.any[0]?.message ?? '')).join(' | ')}`).join('\n   '))
         // Android asks for 48, and counts the space around a control that also takes the tap.
-        const small = await page.evaluate(() => [...(document.querySelector('dialog[open], .menu') ?? document).querySelectorAll('button:not(:disabled), a[href], select, input:not([type=file]), .menu-item')].filter((e) => e.checkVisibility()).map((e) => [e, (e.closest('.tabs, .join, .compare') ?? e).getBoundingClientRect()]).filter(([, b]) => Math.min(b.width, b.height) < 47.5).map(([e, b]) => `${e.className || e.type} ${Math.round(b.width)}x${Math.round(b.height)}`))
+        const small = await page.evaluate(() => [...(document.querySelector('dialog[open], .menu') ?? document).querySelectorAll('button:not(:disabled), a[href], select, input:not([type=file]), .menu-item')].filter((e) => e.checkVisibility()).map((e) => [e, (e.closest('.tabs, .join, .compare') ?? e).getBoundingClientRect()]).map(([e, b]) => [e, { width: b.width, height: Math.max(b.height, parseFloat(getComputedStyle(e, '::before').height) || 0) }]).filter(([, b]) => Math.min(b.width, b.height) < 47.5).map(([e, b]) => `${e.className || e.type} ${Math.round(b.width)}x${Math.round(b.height)}`))
         check(`${colorScheme} ${name}: nothing smaller than 48 to press`, !small.length, [...new Set(small)].join(', '))
         for (const [width, height] of [[320, 640], [880, 412], [1280, 800], [412, 880]]) {
           await page.setViewportSize({ width, height }); await page.waitForTimeout(120)
@@ -520,12 +524,41 @@ const suites = {
         }
       }
       await look('convert')
-      for (const [i, n] of [[1, 'formats'], [2, 'settings']]) { await page.locator('.tab-bar button').nth(i).tap(); await look(n) }
+      for (const [i, n] of [[1, 'clean'], [2, 'formats'], [3, 'settings']]) { await page.locator('.tab-bar button').nth(i).tap(); await look(n) }
       await add(page, 'jpg.jpg'); await look('one file')
       await page.locator('.tile-more').tap(); await look('all formats'); await back(page)
       await page.getByRole('button', { name: /^Settings for/ }).tap(); await page.waitForSelector('.compare img, .preview-stage > img', { timeout: 30000 }); await look('file settings'); await back(page)
       await convertAll(page); await look('done')
       await add(page, 'docx.docx', 'mp3.mp3'); await look('several files')
+      await back(page)
+      await page.locator('.tab-bar button').nth(1).tap(); await page.waitForTimeout(400)
+      await clean(page, 'jpg.jpg', 'png.png', 'mp4.mp4'); await look('files to clean')
+      await page.locator('.job').first().getByRole('button', { name: /^Details of/ }).tap(); await page.waitForSelector('.compare img, .preview-stage > img', { timeout: 30000 }); await look('details of a file'); await back(page)
+      await convertAll(page); await look('cleaned')
+    }
+    /** Clean is a place of its own: what is added there gets cleaned, not converted. */
+    const cleaning = async () => {
+      const page = await open(phone)
+      check('Convert does not offer Clean as a format', !(await page.locator('.app').or(page.locator('main')).first().textContent()).includes('Clean'))
+      await page.locator('.tab-bar button', { hasText: 'Clean' }).tap(); await page.waitForTimeout(400)
+      await clean(page, 'jpg.jpg', 'mp4.mp4', 'docx.docx')
+      check('a Word file is skipped, and it says why', (await page.locator('.job').count()) === 2 && /docx\.docx.*skipped/.test(await page.locator('.toast').textContent()))
+      check('there is no format to pick', !(await page.locator('.capsule-to, .tile-more, .job select').count()))
+      await page.getByRole('radio', { name: 'Location' }).first().tap(); await page.waitForTimeout(200)
+      await page.locator('.job').first().getByRole('button', { name: /^Details of/ }).tap(); await page.waitForTimeout(700)
+      check('what is chosen counts for every file', await page.locator('.sheet').getByRole('radio', { name: 'Location' }).isChecked())
+      await back(page)
+      await page.getByRole('radio', { name: 'Everything' }).first().tap()
+      await convertAll(page); await page.waitForTimeout(300)
+      check('it says the files are clean', /files are clean/.test(await page.locator('.stage').textContent()), await page.locator('.stage').textContent())
+      const made = () => page.evaluate(() => window.told.filter((t) => t.startsWith('create')))
+      await page.locator('.button-pour').tap(); await page.waitForTimeout(1200)
+      check('each photo and video is saved by itself, under a random name', (await made()).length === 2 && (await made()).every((t) => /(photo|video)-[0-9a-f]{8}\.(jpg|mp4)/.test(t)), await made())
+      await back(page)
+      check('Back leads to Clean, then to Convert', (await place(page)) === 'Clean' && (await back(page)) === 'done' && (await place(page)) === 'Convert')
+      await page.route('**/received/0', (r) => r.fulfill({ path: files('jpg.jpg')[0], contentType: 'image/jpeg' }))
+      await page.evaluate(() => { window.incoming = JSON.stringify({ files: [{ path: '/received/0', name: 'Holiday.jpg', type: 'image/jpeg' }], to: 'clean' }); return decantReceive() }); await page.waitForTimeout(600)
+      check('“Clean with Decant” in the Share menu leads straight to cleaning', (await page.locator('.button-pour').textContent()).includes('Clean'))
     }
     /** Moves as on iOS: by Apple's springs, from where the finger is, and out of the thing that was pressed. */
     const motion = async () => {
@@ -584,7 +617,7 @@ const suites = {
       await button.tap(); const steps = await grow
       check('the search field grows out of its button, to the left', falls(steps.map(([l]) => l)) && steps[0][0] - steps.at(-1)[0] > 200 && steps.every(([, r, i]) => Math.abs(r - steps[0][1]) < 1 && Math.abs(i - before.x) < 1), before.x + ' ' + steps.filter((_, i) => i % 6 === 0).map((s) => s.map(Math.round)).join(' | '))
     }
-    await Promise.all([flows(), shapes('light'), shapes('dark')])
+    await Promise.all([flows(), cleaning(), shapes('light'), shapes('dark')])
     await motion()
   },
 

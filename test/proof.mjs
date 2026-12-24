@@ -20,6 +20,7 @@ const works = new Set(settings.filter((x) => x.changed).map((x) => x.key)), seen
 const values = settings.reduce((n, x) => n + (x.tried ?? 0), 0), errors = settings.reduce((n, x) => n + (x.errors?.length ?? 0), 0)
 const ui = read('ui').flat().filter((r) => !['frames', 'error wording'].includes(r.name))
 const sizes = read('size').flat()
+const clean = JSON.parse(readFileSync('test/out/clean.json'))
 const frames = read('ui').flat().find((r) => r.name === 'frames')?.detail
 const speed = JSON.parse(readFileSync('test/out/speed.json'))
 const n = (v) => v.toLocaleString('en-US')
@@ -77,6 +78,14 @@ ${n(run.size ? [...run.values()].filter((r) => format(r.from).read).map((r) => r
 - A PDF of only words can't be made much smaller. When a limit can't be met, the app says so and names the smallest size it reached.
 - The samples were made by the test itself. Real photos and films pack differently.
 
+## Clean
+
+- Checks passed: ${clean.filter((r) => r.ok).length} of ${clean.length}. Samples with location, camera, dates, names, AI settings and Content Credentials added are cleaned in Chrome, then read again to see that nothing is left.
+- A cleaned JPEG holds the same picture data byte for byte, and a cleaned MP4 the same video data.
+- Pictures drawn again: AVIF, TIFF, BMP and ICO in these checks, and one 12 megapixel HEIC by hand. That HEIC was a plain test picture, not a photo from a phone.
+- The same code reads the file before and after, so a kind of detail it doesn't know would not be reported either.
+- Watermarks in the pixels, such as Google SynthID, stay. "Change the fingerprint" was checked for its looks and size, not against any service that matches pictures.
+
 ## Interface
 
 - Checks passed: ${ui.filter((r) => r.ok).length} of ${ui.length}, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
@@ -93,9 +102,9 @@ Checked on the page as the Android app shows it, with touch input, on eight scre
 - Kinds of control pressed: ${ui.find((r) => r.name === 'every control shows a press').detail}. All of them show the press.
 - **Why this can't be 100x:** a flaw can only be removed once. After zero there is nothing left to divide, so no ratio exists. The number that can be checked is how many flaws are left in what was tested, and that is 0. Taste can't be measured at all.
 - Motion: the three spring curves match Apple's published formula to within 0.005, a sheet stays under the finger to the pixel, and a flick carries its speed on. Checked frame by frame.
-- Everything to press is at least 48 pixels in both directions, on eight screens in both themes, as Android's quality guide asks.
+- Everything to press is at least 48 pixels in both directions, on twelve screens in both themes, as Android's quality guide asks.
 - Follows Android's guides for the Back gesture, sharing, shortcuts and edge-to-edge screens, and Apple's for tab bars, sheets and motion.
-- On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its four shortcuts are registered.
+- On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its five shortcuts are registered, and “Clean with Decant” is offered for pictures and videos only.
 - Not checked: how it looks and feels in a hand, and the Back gesture, sharing and shortcuts from start to end on Android. The emulator has no hardware acceleration, and its own web view crashes within a minute, with older versions too. The page's half of each was tested with a stand-in for Android.
 
 ## Speed
