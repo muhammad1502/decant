@@ -5,6 +5,7 @@ npm run build
 node test/seeds.mjs
 node test/matrix.mjs samples
 node test/rich.mjs
+node test/clean.mjs
 rm -rf test/out/parts test/out/settings test/out/ui
 for g in data 'image>image' 'image>document,document>data' 'document>document' 'video,audio,archive,font,image>video'; do node test/matrix.mjs "$g"; done
 node test/matrix.mjs 'document>image' 1 2

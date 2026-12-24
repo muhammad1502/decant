@@ -1,4 +1,4 @@
-import { RASTER_ANIMATED, format, type Format } from './formats'
+import { RASTER_ANIMATED, format, isClean, type Format } from './formats'
 
 export type Settings = Record<string, any>
 type When = (s: Settings) => boolean
@@ -310,7 +310,23 @@ function mediaGroups(from: Format, to: Format): Group[] {
   ]
 }
 
+const choosing: When = (s) => s.remove === 'custom'
+/** Clean's settings. A switch that is on means that kind of detail is taken out. */
+function cleanGroups(from: Format): Group[] {
+  return [{
+    title: 'Remove', controls: [
+      choice('remove', 'Take out', [['all', 'Everything'], ['location', 'Location'], ['custom', 'Choose']], { help: 'Content Credentials, hidden thumbnails and maker notes always go: they can hold your location.' }),
+      toggle('rm_location', 'Location', true, { when: choosing }),
+      toggle('rm_camera', from.family === 'video' ? 'Device' : 'Camera and device', true, { when: choosing }),
+      toggle('rm_dates', 'Dates and times', true, { when: choosing }),
+      toggle('rm_author', 'Author and captions', true, { when: choosing }),
+      ...(from.family === 'video' ? [] : [toggle('rm_ai', 'AI prompts and settings', true, { when: choosing }), toggle('keepProfile', 'Keep color profile', true, { help: 'Stops colors shifting on wide-gamut photos.' })]),
+    ],
+  }]
+}
+
 export function groupsFor(from: Format, to: Format): Group[] {
+  if (isClean(to)) return cleanGroups(from)
   if (from.engine === 'media' && from.family !== 'image') return mediaGroups(from, to)
   if (from.family === 'image') {
     if (to.family === 'video' || to.id === 'apng') return mediaGroups(from, to).filter((g) => g.title !== 'Sound').map((g) => ({ ...g, controls: g.controls.filter((c) => c.key !== 'stripMeta') }))
@@ -343,6 +359,7 @@ export function groupsFor(from: Format, to: Format): Group[] {
 const BASE: Settings = {
   quality: 82, effort: 6, colors: '0', dither: true, iconSizes: 'all', frames: 'all', frameNumber: 1, resize: 'none', percent: 50, width: 0, height: 0,
   noUpscale: true, filter: 'lanczos', crop: 'none', rotate: '0', autoOrient: true, brightness: 0, contrast: 0, saturation: 100, hue: 0, look: 'none', sharpen: 0, blur: 0,
+  remove: 'all', rm_location: true, rm_camera: true, rm_dates: true, rm_author: true, rm_ai: true,
   background: '#ffffff', stripMeta: true, keepProfile: true, dpi: 0, size: 'quality', limitKB: 1000, shrink: true, chroma: '420',
   paper: 'a4', margin: 25, columns: '1', pageNumbers: true, font: 'serif', fontSize: 11, lineHeight: 1.2, linkColor: true, tocDepth: 3, shiftHeadings: '0', highlight: 'pygments', wrap: 'none', wrapWidth: 80,
   pages: '', renderDpi: 150, pdfRotate: '0', picturePaper: 'fit', pictureMargin: 0, joinLines: true,

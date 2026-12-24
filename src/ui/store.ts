@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { zip } from 'fflate'
-import { canConvert, candidates, defaultTarget, format, type Format } from '../formats'
+import { canConvert, candidates, defaultTarget, format, isClean, type Format } from '../formats'
+import type { Checked, MetaReport } from '../clean'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
 import { convert, prepare, type Output } from '../convert'
 
@@ -18,6 +19,10 @@ export interface Job {
   outputs: Output[]
   notes: string[]
   error: string
+  /** What the original says about where, when and how it was made. Null when the format can't be read. */
+  found?: MetaReport | null
+  /** Each output read back after it was made, in the same order as `outputs`. */
+  checked?: (Checked | null)[]
 }
 
 interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; toast: string; toastKey: number; undo: (() => void) | null; undoLabel: string }
@@ -30,7 +35,7 @@ export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); re
 
 const running = new Map<string, AbortController>()
 const patch = (id: string, change: Partial<Job>) => set({ jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...change } : j)) })
-const fresh = { status: 'ready' as const, stage: '', progress: 0, outputs: [], notes: [], error: '' }
+const fresh = { status: 'ready' as const, stage: '', progress: 0, outputs: [], notes: [], error: '', checked: undefined }
 
 let toastTimer = 0
 export function toast(text: string, undo: (() => void) | null = null, undoLabel = 'Undo') {
@@ -55,11 +60,43 @@ export function addFiles(files: Iterable<File>, wanted?: string) {
   }
   if (jobs.length) set({ jobs: [...state.jobs, ...jobs], joined: null })
   prepareAll(jobs)
+  void inspectAll(jobs)
   if (refused.length) {
     const ext = refused[0].split('.').pop()!.toLowerCase()
     toast(refused.length > 1 ? `${refused.length} files were skipped, because Decant can’t read their formats.` : OLD_OFFICE[ext] ?? `“${refused[0]}” was skipped, because Decant can’t read .${ext} files.`)
   }
   return jobs
+}
+
+/** One file at a time, so a long list doesn't read everything into memory at once. */
+async function inspectAll(jobs: Job[]) {
+  const { inspectFile } = await import('../clean')
+  for (const j of jobs) {
+    let found: MetaReport | null = null
+    try { found = await inspectFile(j.file, j.from.id) } catch { found = null }
+    if (state.jobs.some((x) => x.id === j.id)) patch(j.id, { found })
+  }
+}
+
+/**
+ * Reads every finished picture and video back. Anything that should have gone but is still there is
+ * taken out without re-encoding, and what is left is reported.
+ */
+async function checkOutputs(job: Job, outputs: Output[]) {
+  const clean = isClean(job.to)
+  if (!clean && job.settings.stripMeta !== true) return { outputs, checked: undefined }
+  const { checkOutput, removeSet } = await import('../clean')
+  const remove = clean ? removeSet(job.settings) : removeSet({ remove: 'all' })
+  const keepIcc = job.settings.keepProfile !== false
+  const checked: (Checked | null)[] = []
+  const out: Output[] = []
+  for (const o of outputs) {
+    let r = null
+    try { r = await checkOutput(o.blob, o.format.id, remove, keepIcc) } catch { r = null }
+    out.push(r ? { ...o, blob: r.blob } : o)
+    checked.push(r ? r.checked : null)
+  }
+  return { outputs: out, checked }
 }
 
 const canReach = (from: Format, to: string) => canConvert(from, format(to))
@@ -149,7 +186,9 @@ async function runJob(id: string) {
       shown = now
       patch(id, { stage, progress: stage.startsWith('Loading') ? fraction * 0.3 : 0.3 + fraction * 0.65 })
     }, control.signal)
-    patch(id, { status: 'done', progress: 1, stage: '', outputs: r.outputs, notes: r.notes })
+    const read = await checkOutputs(job, r.outputs)
+    if (control.signal.aborted) throw control.signal.reason
+    patch(id, { status: 'done', progress: 1, stage: '', outputs: read.outputs, notes: r.notes, checked: read.checked })
   } catch (e) {
     if (control.signal.aborted) patch(id, fresh)
     else patch(id, { status: 'error', progress: 0, stage: '', error: e instanceof Error ? e.message : String(e) })

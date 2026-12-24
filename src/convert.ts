@@ -1,4 +1,4 @@
-import { format, type Format } from './formats'
+import { format, isClean, type Format } from './formats'
 import { run, warm } from './engines/pool'
 import { defaultsFor, type Settings } from './settings'
 import type { Stage } from './engines/fetch'
@@ -50,6 +50,12 @@ export function prepare(from: Format, to: Format, count = 1) {
 
 export async function convert(file: File, from: Format, to: Format, s: Settings, stage: Stage, signal: AbortSignal): Promise<Result> {
   if (!file.size) throw new Error('This file is empty.')
+  if (isClean(to)) {
+    // The file keeps its name and format: only the details inside it change.
+    stage('Cleaning')
+    const r = await (await import('./clean')).cleanFile(file, from.id, s)
+    return { outputs: [{ name: file.name, blob: r.blob, format: from }], notes: r.notes }
+  }
   const bytes = async () => new Uint8Array(await file.arrayBuffer())
   const title = stem(file.name)
   const notes: string[] = []

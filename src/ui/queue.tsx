@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FORMATS, popular, REASONS, targetsFor, type Format } from '../formats'
+import { FORMATS, isClean, popular, REASONS, targetsFor, type Format } from '../formats'
 import { groupsFor } from '../settings'
 import { Field, visible } from './controls'
 import { pictureOf } from './preview'
@@ -25,6 +25,19 @@ function progressOf(jobs: Job[]) {
     phase: working ? 'working' as const : ready || (failed && !done) ? 'ready' as const : 'done' as const,
     part: jobs.reduce((n, j) => n + (j.status === 'working' ? j.progress : j.status === 'ready' ? 0 : 1), 0) / Math.max(1, jobs.length),
   }
+}
+
+/** What a file gives away, in a few words, for the row under its name. */
+const GIVES: [string, string][] = [['gps', 'location'], ['ai', 'AI details'], ['c2pa', 'Content Credentials'], ['camera', 'camera details'], ['author', 'author']]
+function gives(job: Job) {
+  const flags = job.found?.flags ?? []
+  const words = GIVES.filter(([f]) => flags.includes(f)).map(([, w]) => w).slice(0, 2)
+  return words.length ? `. Has ${words.join(' and ')}` : ''
+}
+function leftover(job: Job) {
+  const left = [...new Set((job.checked ?? []).flatMap((c) => c?.left ?? []))]
+  if (left.length) return `. Still has ${left.join(', ').toLowerCase()}`
+  return isClean(job.to) && job.checked?.some(Boolean) ? '. Nothing left to give away' : ''
 }
 
 const doing = (j: Job) => (/^Loading|^Waiting$|^$/.test(j.stage) ? 'Getting ready' : j.stage)
@@ -92,9 +105,9 @@ function Target({ job }: { job: Job }) {
   const targets = targetsFor(job.from)
   return <>
     <button type="button" className="capsule-to" ref={button} data-family={job.to.family} disabled={working} aria-haspopup="dialog" aria-expanded={open}
-      aria-label={`To ${short(job.to)}. Change the new format of ${job.file.name}`} onClick={() => setOpen(true)}>
+      aria-label={`${isClean(job.to) ? 'Clean' : `To ${short(job.to)}`}. Change what happens to ${job.file.name}`} onClick={() => setOpen(true)}>
       <Liquid level={job.status === 'done' ? 1 : working ? Math.max(0.04, job.progress) : 0} axis="x" ref={liquid} />
-      <span className="capsule-text"><span>to</span> {short(job.to)}{!working && <Icon name="chevron" size={14} />}</span>
+      <span className="capsule-text">{!isClean(job.to) && <span>to</span>} {short(job.to)}{!working && <Icon name="chevron" size={14} />}</span>
     </button>
     {open && <FormatMenu anchor={button.current!} formats={targets} popular={popular(targets, [job.from], 6)} value={job.to.id} title={`Convert ${job.file.name} to`} onPick={(f) => setTarget(job.id, f)} onClose={() => setOpen(false)} />}
   </>
@@ -161,9 +174,10 @@ function Stage({ jobs }: { jobs: Job[] }) {
   const now = jobs.find((j) => j.status === 'working' && j.stage !== 'Waiting') ?? lead
   const before = good.reduce((n, j) => n + j.file.size, 0)
   const after = joined ? joined.blob.size : total(good)
+  const cleaning = same && isClean(to)
   const heading = phase === 'ready' ? (failed === jobs.length ? 'That didn’t work. Try another format' : one ? 'What should it become?' : `What should these ${jobs.length} files become?`)
-    : phase === 'working' ? (one ? `Making your ${name} file` : `Converting ${jobs.length} files`)
-    : joined ? 'Your joined PDF is ready' : failed ? `${done} of ${jobs.length} files are ready` : one ? `Your ${name} file is ready` : `Your ${jobs.length} files are ready`
+    : phase === 'working' ? (cleaning ? (one ? 'Cleaning your file' : `Cleaning ${jobs.length} files`) : one ? `Making your ${name} file` : `Converting ${jobs.length} files`)
+    : joined ? 'Your joined PDF is ready' : failed ? `${done} of ${jobs.length} files are ready` : cleaning ? (one ? 'Your file is clean' : `Your ${jobs.length} files are clean`) : one ? `Your ${name} file is ready` : `Your ${jobs.length} files are ready`
   return (
     <section className="stage" data-phase-of={phase} aria-labelledby="stage-title">
       {phase !== 'ready' && <div className="stage-art" aria-hidden="true">
@@ -185,9 +199,9 @@ function Stage({ jobs }: { jobs: Job[] }) {
 function Status({ job }: { job: Job }) {
   if (job.status === 'error') return <span className="job-meta job-error">Not converted. {job.error}</span>
   if (job.status === 'working') return <span className="job-meta">{doing(job)}{job.progress > 0.3 && job.progress < 1 ? `, ${Math.round(((job.progress - 0.3) / 0.65) * 100)}%` : ''}</span>
-  if (job.status === 'done') return <span className="job-meta">{bytes(total([job]))}, {change(job.file.size, total([job])).toLowerCase()}{job.outputs.length > 1 ? `, ${job.outputs.length} files` : ''}{job.notes.length ? `. ${job.notes[0]}` : ''}</span>
+  if (job.status === 'done') return <span className="job-meta">{bytes(total([job]))}, {change(job.file.size, total([job])).toLowerCase()}{job.outputs.length > 1 ? `, ${job.outputs.length} files` : ''}{leftover(job)}{job.notes.length ? `. ${job.notes[0]}` : ''}</span>
   const huge = job.from.engine === 'media' && job.from.family === 'video' && job.file.size > 200e6
-  return <span className="job-meta">{job.from.label}, {bytes(job.file.size)}{job.file.size > 1.9e9 ? '. Too large to convert' : huge ? '. Large video, this will take several minutes' : ''}</span>
+  return <span className="job-meta">{job.from.label}, {bytes(job.file.size)}{job.file.size > 1.9e9 ? '. Too large to convert' : huge && !isClean(job.to) ? '. Large video, this will take several minutes' : gives(job)}</span>
 }
 
 export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: () => void }) {
@@ -298,7 +312,8 @@ function ActionBar() {
   const files = allOutputs().length
   const lead = jobs[0]
   const same = jobs.every((j) => j.to.id === lead.to.id)
-  const label = phase === 'working' ? 'Stop' : phase === 'ready' ? (failed === todo ? 'Try again' : `Convert ${todo === 1 ? '' : `${todo} files `}${same ? `to ${short(lead.to)}` : ''}`.trim()) : files === 1 ? SAVE : `${SAVE} ${files} files`
+  const verb = same && isClean(lead.to) ? 'Clean' : 'Convert'
+  const label = phase === 'working' ? 'Stop' : phase === 'ready' ? (failed === todo ? 'Try again' : `${verb} ${todo === 1 ? '' : `${todo} files `}${same && verb === 'Convert' ? `to ${short(lead.to)}` : ''}`.trim()) : files === 1 ? SAVE : `${SAVE} ${files} files`
 
   return (
     <div className="action-bar">
