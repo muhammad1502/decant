@@ -301,6 +301,9 @@ a, img { -webkit-user-drag: none; }
 @keyframes sheet-out { to { opacity: 0; scale: 0.97; } }
 @keyframes fade { from { opacity: 0; } }
 .sheet-body { position: relative; display: flex; flex-direction: column; height: 100%; }
+/* Moved by src/ui/spring.ts instead of keyframes, so it can follow a finger and be turned around. */
+.sheet[data-springing], .sheet[data-springing][data-closing] { animation: none; }
+.sheet[data-springing] > .sheet-body { opacity: var(--reveal, 1); }
 .sheet-grab { display: none; }
 .sheet-close { position: absolute; top: 20px; right: 20px; z-index: 2; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); }
 .sheet-head { padding: 24px 72px 18px 32px; }
@@ -557,7 +560,8 @@ main { padding-top: calc(var(--bar-h) + var(--top)); padding-bottom: calc(var(--
   .queue { padding-bottom: 112px; }
   .formats { grid-template-columns: minmax(0, 1fr); }
   .formats-bar { position: relative; }
-  .search[data-open] { width: 100%; position: absolute; inset: 0; z-index: 2; }
+  /* Grows out of the search button, which stays put at the right edge. */
+  .search[data-open] { width: 100%; position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; }
   .button-pour { width: 100%; }
 
   .menu-veil { display: block; position: fixed; inset: 0; z-index: 59; background: var(--veil); animation: fade 0.25s; }

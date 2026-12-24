@@ -168,6 +168,7 @@ const suites = {
     const names = await page.locator('.job-name').allTextContents()
     await page.locator('.job-remove').nth(1).click(); await page.locator('.toast button').click(); await page.waitForTimeout(200)
     check('undo puts one file back in its place', (await page.locator('.job-name').allTextContents()).join() === names.join())
+    await page.getByRole('button', { name: /^(Start over|Clear)$/ }).click(); await page.waitForTimeout(300)
     await page.locator('.tab', { hasText: 'Formats' }).click(); await page.waitForTimeout(300)
 
     const search = page.locator('.search')
@@ -183,6 +184,7 @@ const suites = {
 
     // Frame rate while everything on the page moves at once, and while video converts.
     const frames = (ms) => page.evaluate((ms) => new Promise((ok) => { const t = [], end = performance.now() + ms; const f = (n) => { t.push(n); n < end ? requestAnimationFrame(f) : ok(t) }; requestAnimationFrame(f) }), ms).then((t) => { const d = t.slice(1).map((v, i) => v - t[i]).sort((p, q) => p - q); return { fps: 1000 / (d.reduce((p, q) => p + q, 0) / d.length), slow: d[Math.floor(d.length * 0.99)] } })
+    await page.locator('.tab', { hasText: 'Convert' }).click(); await page.waitForTimeout(300)
     await page.evaluate(() => scrollTo(0, 0))
     const rack = await page.locator('.start').boundingBox()
     let moving = true
@@ -263,7 +265,7 @@ const suites = {
     check('settings copy to the other files', /2 files/.test(await page.locator('.toast').textContent()))
     await page.getByRole('button', { name: 'Reset', exact: true }).click()
     check('reset restores the defaults', await page.getByRole('button', { name: 'Reset', exact: true }).isDisabled())
-    await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+    await page.keyboard.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' })
     check('focus returns to the opener', /Settings for png/.test(await page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? '')))
 
     // A size chosen on the main screen is the size that comes out.
