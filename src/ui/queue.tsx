@@ -8,7 +8,7 @@ import { FormatMenu } from './menu'
 import { CATEGORY_NAMES } from '../clean/keep'
 import { Icon, useMagnet } from './motion'
 import { calm, Liquid, type LiquidHandle } from './liquid'
-import { allOutputs, bytes, clearJobs, convertAll, convertOne, feel, moveJob, removeJob, isAndroidApp, isApp, onlyCleaning, SAVE, saveOutputs, shareOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
+import { allOutputs, bytes, clearJobs, convertAll, convertOne, feel, moveJob, removeJob, isAndroidApp, isApp, onlyCleaning, SAVE, saveEach, saveOutputs, shareOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
 
 /** The name people see on the file itself, or the full name where several formats share an ending. */
 const short = (f: Format) => {
@@ -366,7 +366,7 @@ function ActionBar() {
     <div className="action-bar">
       <button type="button" ref={button} className="button button-pour" data-phase={phase} data-from={lead.from.family} data-family={lead.to.family}
         aria-label={phase === 'working' ? `Stop ${onlyCleaning(jobs) ? 'cleaning' : 'converting'}, ${Math.round(part * 100)}% done` : undefined}
-        onClick={() => (phase === 'working' ? stopAll() : phase === 'ready' ? convertAll() : saveOutputs(allOutputs(), 'Decant'))}>
+        onClick={() => (phase === 'working' ? stopAll() : phase === 'ready' ? convertAll() : isAndroidApp && files > 1 && onlyCleaning(jobs) ? saveEach(allOutputs()) : saveOutputs(allOutputs(), 'Decant'))}>
         <Liquid level={phase === 'ready' ? 0 : phase === 'done' ? 1 : Math.max(0.03, part)} axis="x" ref={liquid} />
         <span className="pour-label" key={phase}><Icon name={phase === 'working' ? 'close' : phase === 'ready' ? (onlyCleaning(jobs) ? 'eraser' : 'convert') : 'down'} />{label}</span>
       </button>

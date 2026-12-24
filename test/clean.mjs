@@ -103,12 +103,14 @@ for (const [name, id, wanted] of [['meta.jpg', 'jpg', ['gps', 'camera', 'dates',
   const found = await inspect(samples[name], id)
   check(`${name}: finds what was put in`, wanted.every((k) => keys(found).includes(k)), keys(found).join(','))
 
-  const all = await go(name, samples[name], id, id === 'mp4' ? 'clean-video' : 'clean')
+  const all = await go(name, samples[name], id, id === 'mp4' ? 'clean-video' : 'clean', { rename: false })
   const out = bytesOf(all.files[0])
   writeFileSync(OUT + 'clean-' + name, out)
   const after = await inspect(out, id)
   check(`${name}: Clean leaves nothing`, keys(after).length === 0, keys(after).join(','))
   check(`${name}: Clean keeps the name`, all.files[0].name === name, all.files[0].name)
+  const renamed = await go(name, samples[name], id, id === 'mp4' ? 'clean-video' : 'clean')
+  check(`${name}: gets a random name, with its own ending`, new RegExp(`^(photo|video)-[0-9a-f]{8}\\.${id}$`).test(renamed.files[0].name), renamed.files[0].name)
   if (id === 'jpg') {
     const sos = (b) => b.subarray(b.indexOf(Buffer.from([0xff, 0xda])), b.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2)
     check('meta.jpg: picture data is byte for byte the same', Buffer.compare(sos(out), sos(samples[name])) === 0)
@@ -120,6 +122,27 @@ for (const [name, id, wanted] of [['meta.jpg', 'jpg', ['gps', 'camera', 'dates',
   const left = keys(await inspect(bytesOf(loc.files[0]), id))
   check(`${name}: Location only takes location`, !left.includes('gps') && wanted.filter((k) => !['gps', 'c2pa', 'thumb', 'comment'].includes(k) && k !== 'author').every((k) => left.includes(k)), left.join(','))
 }
+
+// Drawn again: the formats that can't be cleaned in place, and any picture when asked.
+const looks = (b) => page.evaluate(async (b) => { const m = await createImageBitmap(new Blob([new Uint8Array(b)])); const c = new OffscreenCanvas(m.width, m.height), x = c.getContext('2d'); x.drawImage(m, 0, 0); return { w: m.width, h: m.height, d: [...x.getImageData(0, 0, m.width, m.height).data] } }, [...b])
+const apart = (a, b) => { let s = 0, n = 0; for (let i = 0; i < a.d.length; i++) if (i % 4 < 3) { s += (a.d[i] - b.d[i]) ** 2; n++ } return Math.sqrt(s / n) }
+for (const [file, id, ext] of [['avif.avif', 'avif', 'avif'], ['tiff.tif', 'tiff', 'png'], ['bmp.bmp', 'bmp', 'png'], ['ico.ico', 'ico', 'png']]) {
+  const src = readFileSync(DIR + file)
+  const r = await go(file, src, id, 'clean', { rename: false })
+  const out = bytesOf(r.files[0]), left = keys(await inspect(out, ext))
+  check(`${file}: drawn again as ${ext}, with nothing left`, r.files[0].name === `${file.split('.')[0]}.${ext}` && !left.length && (await looks(out)).w > 0, `${r.files[0].name} ${left}`)
+}
+const original = await looks(samples['meta.png'])
+const redrawn = bytesOf((await go('meta.png', samples['meta.png'], 'png', 'clean', { redraw: true })).files[0])
+check('meta.png: drawn again with every pixel the same', keys(await inspect(redrawn, 'png')).length === 0 && apart(original, await looks(redrawn)) === 0)
+const kept = keys(await inspect(bytesOf((await go('meta.jpg', samples['meta.jpg'], 'jpg', 'clean', { redraw: true, remove: 'location' })).files[0]), 'jpg'))
+check('meta.jpg: drawn again, Location only keeps the camera and dates', !kept.includes('gps') && ['camera', 'dates', 'author'].every((k) => kept.includes(k)), kept.join())
+const smart = bytesOf((await go('meta.jpg', samples['meta.jpg'], 'jpg', 'clean', { redraw: true })).files[0]), top = bytesOf((await go('meta.jpg', samples['meta.jpg'], 'jpg', 'clean', { redraw: true, redrawQuality: '95' })).files[0])
+const first = await looks(samples['meta.jpg']), again = await looks(smart), y = (p) => { const o = []; for (let i = 0; i < p.d.length; i += 4) o.push(0.299 * p.d[i] + 0.587 * p.d[i + 1] + 0.114 * p.d[i + 2]); return o }
+const ya = y(first), yb = y(again), db = 10 * Math.log10(65025 / (ya.reduce((s, v, i) => s + (v - yb[i]) ** 2, 0) / ya.length))
+check('Smart quality is smaller than 95% and still measures as the same', smart.length < top.length && db > 41.5, `${smart.length} < ${top.length}, ${db.toFixed(1)} dB`)
+const marked = await looks(bytesOf((await go('meta.png', samples['meta.png'], 'png', 'clean', { redraw: true, fingerprint: true })).files[0]))
+check('Change the fingerprint: a little smaller, no empty corners', marked.w < original.w && marked.w > original.w * 0.96 && [0, (marked.w - 1) * 4, marked.d.length - 4].every((i) => marked.d[i + 3] === 255) , `${original.w} to ${marked.w}`)
 
 // A conversion with "Remove metadata" on is read back, and what the converter missed is taken out.
 const png2jpg = await go('meta.png', samples['meta.png'], 'png', 'jpg')

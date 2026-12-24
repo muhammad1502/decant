@@ -61,7 +61,7 @@ export async function convert(file: File, from: Format, to: Format, s: Settings,
     }
     // Drawn again by the picture engine. What was chosen to stay is written into the new file.
     const target = format(s.redrawTo !== 'same' ? s.redrawTo : ['jpg', 'png', 'webp', 'avif'].includes(from.id) ? from.id : from.id === 'heic' ? 'jpg' : 'png')
-    const drawn = await convert(file, from, target, { ...defaultsFor(from, target), quality: s.redrawQuality, keepProfile: s.keepProfile, fingerprint: s.fingerprint }, stage, signal)
+    const drawn = await convert(file, from, target, { ...defaultsFor(from, target), quality: Number(s.redrawQuality) || 95, smart: s.redrawQuality === 'smart', keepProfile: s.keepProfile, fingerprint: s.fingerprint }, stage, signal)
     const r = await clean.carryOver(file, drawn.outputs[0].blob, s)
     return { outputs: [{ name: name(target.exts[0]), blob: new Blob([r.blob], { type: target.mime }), format: target }], notes: [...drawn.notes, ...r.notes] }
   }

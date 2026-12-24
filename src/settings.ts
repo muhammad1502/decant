@@ -328,7 +328,7 @@ function cleanGroups(from: Format): Group[] {
     title: 'New picture', controls: [
       ...(inPlace ? [toggle('redraw', 'Draw the picture again', false, { help: from.id === 'gif' ? 'Makes a brand-new file. Only the first frame is kept.' : 'Makes a brand-new file, so nothing old can come along.' })] : []),
       select('redrawTo', 'Save as', [['same', from.id === 'heic' ? 'JPG' : ['jpg', 'png', 'webp', 'avif'].includes(from.id) ? 'Same format' : 'PNG'], ...(from.id === 'heic' ? [] : [['jpg', 'JPG'] as [string, string]]), ['png', 'PNG'], ['webp', 'WebP']], { when: drawn }),
-      range('redrawQuality', 'Quality', 90, 1, 100, { unit: '%', when: drawn, help: 'PNG always keeps every pixel.' }),
+      choice('redrawQuality', 'Quality', [['smart', 'Smart'], ['90', '90%'], ['70', '70%'], ['50', '50%']], { when: drawn, help: 'Smart finds the smallest file that still looks the same. PNG always keeps every pixel.' }),
       toggle('fingerprint', 'Change the fingerprint', false, { when: drawn, help: 'A tiny turn, resize and some grain, so copies are harder to match.' }),
     ],
   }])]
@@ -368,7 +368,7 @@ export function groupsFor(from: Format, to: Format): Group[] {
 const BASE: Settings = {
   quality: 82, effort: 6, colors: '0', dither: true, iconSizes: 'all', frames: 'all', frameNumber: 1, resize: 'none', percent: 50, width: 0, height: 0,
   noUpscale: true, filter: 'lanczos', crop: 'none', rotate: '0', autoOrient: true, brightness: 0, contrast: 0, saturation: 100, hue: 0, look: 'none', sharpen: 0, blur: 0,
-  remove: 'all', rm_location: true, rm_camera: true, rm_dates: true, rm_author: true, rm_ai: true, rename: false, redraw: false, redrawTo: 'same', redrawQuality: 90, fingerprint: false,
+  remove: 'all', rm_location: true, rm_camera: true, rm_dates: true, rm_author: true, rm_ai: true, rename: false, redraw: false, redrawTo: 'same', redrawQuality: 'smart', fingerprint: false,
   background: '#ffffff', stripMeta: true, keepProfile: true, dpi: 0, size: 'quality', limitKB: 1000, shrink: true, chroma: '420',
   paper: 'a4', margin: 25, columns: '1', pageNumbers: true, font: 'serif', fontSize: 11, lineHeight: 1.2, linkColor: true, tocDepth: 3, shiftHeadings: '0', highlight: 'pygments', wrap: 'none', wrapWidth: 80,
   pages: '', renderDpi: 150, pdfRotate: '0', picturePaper: 'fit', pictureMargin: 0, joinLines: true,

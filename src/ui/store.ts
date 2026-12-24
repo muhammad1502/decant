@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
-import { zip } from 'fflate'
 import { canConvert, candidates, cleanFor, defaultTarget, format, isClean, type Format } from '../formats'
 import type { Checked, MetaReport } from '../clean'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
@@ -330,15 +329,41 @@ export function save(blob: Blob, name: string) {
 export async function saveOutputs(outputs: Output[], name: string) {
   if (outputs.length === 1) return save(outputs[0].blob, outputs[0].name)
   const used = new Set<string>()
-  const files: Record<string, [Uint8Array, { level: 0 }]> = {}
+  const files: { name: string; blob: Blob }[] = []
   for (const o of outputs) {
     let n = o.name
     for (let i = 2; used.has(n.toLowerCase()); i++) n = o.name.replace(/(\.[^.]+)?$/, ` (${i})$1`)
     used.add(n.toLowerCase())
-    files[n] = [new Uint8Array(await o.blob.arrayBuffer()), { level: 0 }]
+    files.push({ name: n, blob: o.blob })
   }
-  const bytes = await new Promise<Uint8Array>((ok, no) => zip(files, (e, d) => (e ? no(e) : ok(d))))
-  save(new Blob([bytes as BlobPart], { type: 'application/zip' }), `${name}.zip`)
+  // The archive points at the files instead of copying them, so a large batch never sits in memory twice.
+  try {
+    const { makeZip } = await import('../clean/zip')
+    save(await makeZip(files), `${name}.zip`)
+  } catch (e) { toast(e instanceof Error ? e.message : 'The ZIP could not be made.') }
+}
+
+/** On Android photos are wanted one by one, in the gallery. */
+export async function saveEach(outputs: Output[]) {
+  let good = 0
+  for (const o of outputs) if (await handOver(o.blob, o.name.split('/').pop()!)) good++
+  toast(good === outputs.length ? `Saved ${good} files to your Downloads folder.` : good ? `Saved ${good} of ${outputs.length} files. ${FULL}` : FULL)
+}
+
+/** Files shared to the installed website. The service worker keeps them until the page is there. */
+export async function receiveShared() {
+  if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return
+  history.replaceState(null, '', location.pathname)
+  const files: File[] = []
+  try {
+    const cache = await caches.open('decant-shared')
+    for (const req of await cache.keys()) {
+      const res = (await cache.match(req))!
+      files.push(new File([await res.blob()], decodeURIComponent(res.headers.get('x-name') ?? 'shared'), { type: res.headers.get('content-type') ?? '' }))
+      await cache.delete(req)
+    }
+  } catch { toast('The shared files could not be read.') }
+  if (files.length) addFiles(files)
 }
 
 export const allOutputs = () => (state.joined ? [state.joined] : state.jobs.flatMap((j) => j.outputs))

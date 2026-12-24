@@ -9,6 +9,23 @@ import { sizeText } from './size-text'
 import type { Settings } from '../settings'
 
 let ready: Promise<void> | undefined
+/** In dB, on brightness, which the eye judges most. A strict line for "looks the same", measured in the middle of the picture. */
+const LOOKS_SAME = 42
+function luma(img: IMagickImage) {
+  img.crop(Math.min(2048, img.width), Math.min(2048, img.height), Gravity.Center)
+  img.resetPage()
+  return img.write(MagickFormat.Rgb, (d) => {
+    const y = new Float32Array(d.length / 3)
+    for (let i = 0; i < y.length; i++) y[i] = 0.299 * d[i * 3] + 0.587 * d[i * 3 + 1] + 0.114 * d[i * 3 + 2]
+    return y
+  })
+}
+export function psnr(a: ArrayLike<number>, b: ArrayLike<number>) {
+  let sum = 0
+  for (let i = 0; i < a.length; i++) sum += (a[i] - b[i]) ** 2
+  return a.length !== b.length ? 0 : sum ? 10 * Math.log10((255 * 255 * a.length) / sum) : 99
+}
+
 export const load = (stage: Stage) => (ready ??= engineBytes(wasmUrl, 'image', 15647232, stage).then((b) => initializeImageMagick(b)))
 
 const NO_ALPHA = new Set(['JPEG', 'BMP', 'PPM', 'PGM', 'PBM', 'PNM', 'PFM', 'PCX', 'DCX', 'EPS', 'PS', 'HDR', 'CIN', 'WBMP', 'FITS', 'JNG', 'SUN', 'PALM', 'OTB', 'MTV', 'XBM'])
@@ -134,7 +151,7 @@ function withoutText(png: Uint8Array): Uint8Array {
   for (let i = 8; i < png.length;) {
     const size = 12 + view.getUint32(i)
     const kind = String.fromCharCode(...png.subarray(i + 4, i + 8))
-    if (!['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(kind)) { png.copyWithin(end, i, i + size); end += size }
+    if (!['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME', 'orNT'].includes(kind)) { png.copyWithin(end, i, i + size); end += size }
     i += size
   }
   return png.slice(0, end)
@@ -219,6 +236,17 @@ export async function convertImage(job: ImageJob, stage: Stage): Promise<Uint8Ar
       }
       if (!out) throw new Error(`This picture can’t get under ${sizeText((s.asked ?? s.limitKB) * 1000)}. The smallest it reached was ${sizeText(smallest)}. ${s.shrink ? 'Allow a larger file.' : 'Turn on “May make the picture smaller”, or allow a larger file.'}`)
       return out
+    }
+    if (s.smart && LOSSY.has(to)) {
+      stage('Finding the smallest file that looks the same')
+      const as = work[0].clone((c) => luma(c))
+      const alike = (out: Uint8Array) => ImageMagick.read(out, (img) => psnr(as, luma(img))) >= LOOKS_SAME
+      let low = 50, high = 95, good = encode(high)
+      while (low < high) {
+        const mid = (low + high) >> 1, out = encode(mid)
+        if (alike(out)) { good = out; high = mid } else low = mid + 1
+      }
+      return good
     }
     return encode(s.quality)
   })

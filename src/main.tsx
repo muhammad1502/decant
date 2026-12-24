@@ -12,7 +12,7 @@ import { Icon, phoneTheme, ThemeButton } from './ui/motion'
 import { CleanPage, CLEANABLE } from './ui/clean'
 import { SettingsPage, TabBar, type Place, PLACES } from './ui/shell'
 import { backGesture, tellBack } from './ui/back'
-import { android, clearJobs, feel, isApp, onlyCleaning, receive, useStore } from './ui/store'
+import { android, clearJobs, feel, isApp, onlyCleaning, receive, receiveShared, useStore } from './ui/store'
 
 const REPO = 'https://github.com/muhammad1502/decant'
 /** Read from the page, so the quote is the rule the browser is really following. */
@@ -98,7 +98,7 @@ if (isApp) {
 if (android) {
   Object.assign(window, { decantBack: backGesture, decantReceive: receive, decantNight: phoneTheme })
   void receive()
-}
+} else void receiveShared()
 
 createRoot(document.getElementById('root')!).render(<App />)
 // The Android app holds every file already.
