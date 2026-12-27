@@ -138,6 +138,8 @@ main:focus { outline: none; }
 ::selection { background: var(--mint); color: var(--ink); }
 button, select, label { -webkit-user-select: none; user-select: none; }
 /* A finger on a word is a press, not the start of a copy. An open dialog has to be told again. Fields and the text of a converted file stay selectable. */
+/* An app is not a page to zoom: only a picture zooms, by itself. Large text comes from the phone's own setting. */
+html[data-app] { touch-action: pan-x pan-y; }
 [data-app] :is(body, dialog) { -webkit-user-select: none; user-select: none; }
 @media (pointer: coarse) { body, dialog { -webkit-user-select: none; user-select: none; } }
 input, pre { -webkit-user-select: text; user-select: text; }
@@ -355,8 +357,7 @@ a, img { -webkit-user-drag: none; }
 
 .preview { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 0 8px 32px; }
 .preview-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; border-radius: 20px; overflow: hidden; background: var(--bg-alt); }
-.preview-stage > img, .preview-stage > video { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
-.preview-stage[data-kind='page'] > img { max-height: calc(100% - 40px); max-width: calc(100% - 40px); background: #fff; box-shadow: 0 10px 30px -10px hsl(var(--shade) / 0.35); }
+.preview-stage > video { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
 .player { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .player video { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
 .player .file-icon { width: auto; height: min(88px, 45%); margin: auto; }
@@ -375,16 +376,36 @@ a, img { -webkit-user-drag: none; }
 .preview-change[data-up] { background: var(--fill); color: var(--text); }
 .preview-warn { font-size: 14px; font-weight: 500; color: var(--text-2); }
 
-.compare { position: absolute; inset: 0; background: repeating-conic-gradient(var(--fill) 0 25%, transparent 0 50%) 0 0 / 20px 20px; }
-.compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-user-select: none; user-select: none; }
-.compare-before { clip-path: inset(0 calc(100% - var(--cut)) 0 0); background: var(--bg-alt); }
-.compare-line { position: absolute; inset-block: 0; left: var(--cut); width: 3px; translate: -50%; background: #fff; box-shadow: 0 0 10px hsl(var(--shade) / 0.5); }
+/* A picture that zooms, or two with a line between them. The numbers come from viewer.tsx. */
+.compare { --stage: var(--bg-alt); --pad: 0px; position: absolute; inset: 0; overflow: hidden; container-type: size; background: var(--stage); touch-action: none; user-select: none; -webkit-user-select: none; cursor: ew-resize; }
+.compare[data-page] { --pad: 40px; }
+.compare[data-page], .compare[data-zoomed] { cursor: grab; }
+.compare img { position: absolute; inset: 0; margin: auto; width: min(100cqw - var(--pad), (100cqh - var(--pad)) * var(--shape, 1)); aspect-ratio: var(--shape, 1); height: auto; max-width: none; pointer-events: none; transform: translate(var(--x), var(--y)) scale(var(--s)); background: repeating-conic-gradient(var(--fill) 0 25%, var(--stage) 0 50%) 0 0 / 20px 20px; }
+.compare[data-page] img { background: #fff; box-shadow: 0 10px 30px -10px hsl(var(--shade) / 0.35); }
+.compare-before { position: absolute; inset: 0; pointer-events: none; background: var(--stage); clip-path: inset(0 calc(100% - var(--cut)) 0 0); }
+.compare-line { position: absolute; inset-block: var(--t) var(--b); left: var(--cut); width: 3px; translate: -50%; pointer-events: none; background: #fff; box-shadow: 0 0 10px hsl(var(--shade) / 0.5); }
 .compare-line::after { content: ''; position: absolute; top: 50%; left: 50%; width: 14px; height: 44px; translate: -50% -50%; border-radius: 99px; background: #fff; box-shadow: 0 2px 10px hsl(160 45% 14% / 0.4); transition: scale var(--bouncy); }
 .compare:active .compare-line::after { scale: 1.25 0.85; }
-.compare > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.compare[data-settle] img { transition: transform var(--brisk); }
+.compare[data-settle] .compare-before { transition: clip-path var(--brisk); }
+.compare[data-settle] .compare-line { transition: left var(--brisk), inset-block var(--brisk); }
+.compare > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .compare:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 20px; }
-.compare-tag { position: absolute; z-index: 1; bottom: 12px; left: 12px; padding: 3px 10px; border-radius: 99px; background: hsl(160 45% 10% / 0.74); color: #fff; font-size: 14px; font-weight: 500; pointer-events: none; }
-.compare-tag-after { left: auto; right: 12px; }
+.compare-tag, .compare-tools button > span { padding: 3px 10px; border-radius: 99px; background: hsl(160 45% 10% / 0.74); color: #fff; font-size: 14px; font-weight: 500; }
+.compare-tag { position: absolute; z-index: 1; bottom: max(var(--b) + 12px, var(--safe, 0px) + 12px); left: calc(var(--l) + 10px); pointer-events: none; transition: opacity 0.2s; }
+.compare-tag-after { left: auto; right: calc(var(--r) + 10px); }
+.compare[data-no-before] .compare-tag:not(.compare-tag-after), .compare[data-no-after] .compare-tag-after { opacity: 0; }
+.compare-tools { position: absolute; z-index: 1; top: var(--safe-top, 0px); inset-inline: 0; display: flex; justify-content: space-between; pointer-events: none; }
+.compare-tools button { display: grid; place-items: center; min-width: 48px; min-height: 48px; padding: 0 8px; border-radius: 16px; pointer-events: auto; cursor: pointer; font-variant-numeric: tabular-nums; }
+.compare-tools button > span { display: grid; place-items: center; min-width: 32px; min-height: 32px; transition: scale var(--bouncy); }
+.compare-tools button > span:has(.icon) { padding: 0; }
+.compare-tools button:active > span { scale: 0.88; }
+.full { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; overflow: hidden; background: #070c0b; color: #fff; }
+.full::backdrop { background: none; }
+/* The space kept for the scroll bar shows the page behind. */
+html:has(.full) { background: #070c0b; }
+.full .compare { --stage: #070c0b; --fill: #22302b; --safe: var(--bottom, 0px); --safe-top: var(--top, 0px); }
+.full .compare-tools { padding: 8px; }
 
 .rows { padding-top: 6px; animation: rise var(--smooth); }
 .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; font-size: 14px; font-weight: 500; color: var(--text-2); }

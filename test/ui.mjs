@@ -515,7 +515,7 @@ const suites = {
         const r = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }))
         check(`${colorScheme} ${name}: axe`, !r.violations.length, r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target + ' ' + (n.any[0]?.message ?? '')).join(' | ')}`).join('\n   '))
         // Android asks for 48, and counts the space around a control that also takes the tap.
-        const small = await page.evaluate(() => [...(document.querySelector('dialog[open], .menu') ?? document).querySelectorAll('button:not(:disabled), a[href], select, input:not([type=file]), .menu-item')].filter((e) => e.checkVisibility()).map((e) => [e, (e.closest('.tabs, .join, .compare') ?? e).getBoundingClientRect()]).map(([e, b]) => [e, { width: b.width, height: Math.max(b.height, parseFloat(getComputedStyle(e, '::before').height) || 0) }]).filter(([, b]) => Math.min(b.width, b.height) < 47.5).map(([e, b]) => `${e.className || e.type} ${Math.round(b.width)}x${Math.round(b.height)}`))
+        const small = await page.evaluate(() => [...([...document.querySelectorAll('dialog[open], .menu')].at(-1) ?? document).querySelectorAll('button:not(:disabled), a[href], select, input:not([type=file]), .menu-item')].filter((e) => e.checkVisibility()).map((e) => [e, (e.closest('.tabs, .join, .compare') ?? e).getBoundingClientRect()]).map(([e, b]) => [e, { width: b.width, height: Math.max(b.height, parseFloat(getComputedStyle(e, '::before').height) || 0) }]).filter(([, b]) => Math.min(b.width, b.height) < 47.5).map(([e, b]) => `${e.className || e.type} ${Math.round(b.width)}x${Math.round(b.height)}`))
         check(`${colorScheme} ${name}: nothing smaller than 48 to press`, !small.length, [...new Set(small)].join(', '))
         for (const [width, height] of [[320, 640], [880, 412], [1280, 800], [412, 880]]) {
           await page.setViewportSize({ width, height }); await page.waitForTimeout(120)
@@ -576,6 +576,60 @@ const suites = {
       await again.locator('.tab-bar button', { hasText: 'Clean' }).tap(); await again.waitForTimeout(400); await clean(again, 'bmp.bmp'); await convertAll(again); await again.waitForTimeout(300)
       await again.getByRole('button', { name: /^View/ }).tap(); await again.waitForSelector('.verdict')
       check('a picture that was drawn again is not called unchanged', !/unchanged/.test(await again.locator('.verdict').textContent()))
+    }
+    /** The app is not a page to zoom. Only the picture is, by itself, with both sides together. */
+    const zooming = async () => {
+      const page = await open(phone), c = await page.context().newCDPSession(page)
+      const touch = (type, ...points) => c.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+      const pinch = async (x, y, from, to) => {
+        await touch('touchStart', [x - from, y], [x + from, y])
+        for (let i = 1; i <= 10; i++) { const d = from + ((to - from) * i) / 10; await touch('touchMove', [x - d, y], [x + d, y]); await page.waitForTimeout(16) }
+        await touch('touchEnd'); await page.waitForTimeout(600)
+      }
+      const whole = () => page.evaluate(() => visualViewport.scale)
+      for (const n of [0, 1, 2, 3]) { await page.locator('.tab-bar button').nth(n).tap(); await page.waitForTimeout(400); await pinch(206, 400, 30, 150); check(`tab ${n + 1} does not zoom`, (await whole()) === 1, await whole()) }
+      await page.locator('.tab-bar button').first().tap(); await page.waitForTimeout(400)
+      // A large picture that no web view can show by itself, so its first look is a smaller copy.
+      const W = 2400, H = 1600, head = Buffer.alloc(8 + 2 + 9 * 12 + 4)
+      head.write('II'); head.writeUInt16LE(42, 2); head.writeUInt32LE(8, 4); head.writeUInt16LE(9, 8)
+      ;[[256, W], [257, H], [258, 8], [259, 1], [262, 1], [273, head.length], [277, 1], [278, H], [279, W * H]].forEach(([tag, v], i) => { head.writeUInt16LE(tag, 10 + i * 12); head.writeUInt16LE(4, 12 + i * 12); head.writeUInt32LE(1, 14 + i * 12); head.writeUInt32LE(v, 18 + i * 12) })
+      await page.setInputFiles('input[type=file]', { name: 'large.tiff', mimeType: 'image/tiff', buffer: Buffer.concat([head, Buffer.from({ length: W * H }, (_, i) => ((i % W) ^ (i / W)) & 255)]) }); await page.waitForTimeout(500)
+      await page.locator('.tile', { hasText: 'JPG' }).tap()
+      await pinch(206, 400, 30, 150); check('the file screen does not zoom', (await whole()) === 1)
+      await page.getByRole('button', { name: /^Settings for/ }).tap(); await page.waitForSelector('.compare-before img', { timeout: 30000 }); await page.waitForTimeout(700)
+      const see = () => page.evaluate(() => { const e = [...document.querySelectorAll('.compare')].at(-1), of = (k) => parseFloat(e.style.getPropertyValue(k)), i = [...e.querySelectorAll('img')]; return { s: of('--s'), x: of('--x'), cut: of('--cut'), same: new Set(i.map((n) => getComputedStyle(n).transform)).size === 1, wide: i.map((n) => n.naturalWidth) } })
+      const middle = async () => { const b = await page.locator('.compare').last().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2] }
+      const drag = async (x, y, by) => { await touch('touchStart', [x, y]); for (let i = 1; i <= 8; i++) { await touch('touchMove', [x + (by * i) / 8, y]); await page.waitForTimeout(16) } await page.waitForTimeout(120); await touch('touchEnd'); await page.waitForTimeout(600) }
+      let [x, y] = await middle(), was = await see()
+      await drag(x + 60, y, -50); let is = await see()
+      check('at full view a drag anywhere moves the line', Math.abs(was.cut - 50 - is.cut) < 2 && is.s === 1, JSON.stringify([was, is]))
+      await pinch(x, y, 30, 110); was = await see()
+      check('two fingers zoom the picture, both sides alike, and nothing else', was.s > 3 && was.same && (await whole()) === 1, JSON.stringify(was))
+      check('the line stays where it is', Math.abs(was.cut - is.cut) < 2, `${is.cut} ${was.cut}`)
+      await page.waitForFunction(() => [...document.querySelectorAll('.compare img')].every((i) => i.naturalWidth === 2400), null, { timeout: 15000 }).catch(() => {})
+      check('up close both sides are full size', (await see()).wide.every((w) => w === W), (await see()).wide)
+      await drag(x + 60, y + 30, -40); is = await see()
+      check('up close a drag moves the picture', is.x < was.x - 30 && Math.abs(is.cut - was.cut) < 2, JSON.stringify([was, is]))
+      await drag(is.cut + 20, y, 40); check('and the line by its handle', (await see()).cut > is.cut + 30 && (await see()).x === is.x)
+      is = await see(); await touch('touchStart', [x + 60, y + 30]); await page.waitForTimeout(600)
+      check('holding shows the whole original', (await see()).cut > 360, (await see()).cut)
+      await touch('touchEnd'); await page.waitForTimeout(500); check('and letting go brings the line back', Math.abs((await see()).cut - is.cut) < 2)
+      await page.getByRole('button', { name: 'Show on the whole screen' }).tap(); await page.waitForTimeout(700)
+      ;[x, y] = await middle(); await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y); await page.waitForTimeout(600)
+      check('a double tap zooms on the whole screen', (await see()).s >= 2.5 && (await page.locator('dialog.full .compare').boundingBox()).height === 880, JSON.stringify(await see()))
+      await page.evaluate(axe); const r = await page.evaluate(() => window.axe.run(document.querySelector('.full'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }))
+      check('whole screen: axe', !r.violations.length, r.violations.map((v) => `${v.id} ${v.nodes[0].target}`))
+      await back(page); check('Back leaves the whole screen but not the settings', (await page.locator('dialog[open]').count()) === 1 && await page.locator('.sheet').isVisible())
+      check('no errors while zooming', !page.problems.length, page.problems.join(' | '))
+      // The website stays a page that can be zoomed, for people who need that. The picture there zooms with a mouse and keys too.
+      const site = await open({ viewport: { width: 1280, height: 800 } })
+      await add(site, 'png.png'); await site.locator('.tile', { hasText: 'JPG' }).click(); await site.getByRole('button', { name: /Settings for png/ }).click(); await site.waitForSelector('.compare-before img'); await site.waitForTimeout(700)
+      const s = () => site.evaluate(() => +document.querySelector('.compare').style.getPropertyValue('--s'))
+      await site.locator('.compare').hover(); await site.keyboard.down('Control'); await site.mouse.wheel(0, -100); await site.keyboard.up('Control'); await site.waitForTimeout(200)
+      check('a trackpad pinch zooms the picture', (await s()) > 2, await s())
+      await site.getByLabel('Compare before and after').focus(); await site.keyboard.press('0'); check('0 shows it whole', (await s()) === 1)
+      await site.keyboard.press('+'); check('+ zooms in', (await s()) === 1.5)
+      await site.keyboard.press('Home'); check('arrow keys and Home move the line', (await site.getByLabel('Compare before and after').inputValue()) === '0')
     }
     /** On the website Clean is a page with its own address. */
     const address = async () => {
@@ -646,7 +700,7 @@ const suites = {
       await button.tap(); const steps = await grow
       check('the search field grows out of its button, to the left', falls(steps.map(([l]) => l)) && steps[0][0] - steps.at(-1)[0] > 200 && steps.every(([, r, i]) => Math.abs(r - steps[0][1]) < 1 && Math.abs(i - before.x) < 1), before.x + ' ' + steps.filter((_, i) => i % 6 === 0).map((s) => s.map(Math.round)).join(' | '))
     }
-    await Promise.all([flows(), address(), cleaning(), shapes('light'), shapes('dark')])
+    await Promise.all([flows(), address(), zooming(), cleaning(), shapes('light'), shapes('dark')])
     await motion()
   },
 

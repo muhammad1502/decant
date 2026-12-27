@@ -1,7 +1,7 @@
 import { android } from './store'
 
 /** What Back would close, from the top down. The Android app asks before the gesture starts, so it knows what to move. */
-const sheet = () => document.querySelector<HTMLElement>('.menu, dialog[open]')
+const sheet = () => [...document.querySelectorAll<HTMLElement>('.menu, dialog[open]')].at(-1)
 const screen = () => document.querySelector<HTMLElement>('[data-back]')
 export const tellBack = () => android?.back(sheet() ? 'sheet' : screen() ? 'screen' : '')
 

@@ -137,6 +137,8 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
+        // Only a picture zooms, and the page does that itself.
+        web.getSettings().setSupportZoom(false);
         web.getSettings().setAllowContentAccess(false);
         web.addJavascriptInterface(new Bridge(), "DecantAndroid");
         web.setWebViewClient(new Pages());
