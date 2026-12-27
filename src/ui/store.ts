@@ -60,10 +60,12 @@ export function addFiles(files: Iterable<File>, wanted?: string) {
     jobs.push({ id: crypto.randomUUID(), file, from, readings, to: target, settings: defaultsFor(from, target), ...fresh })
   }
   const show = () => set({ jobs: [...state.jobs, ...jobs], joined: null })
-  if (jobs.length && !state.jobs.length) void travel('push', show)
+  let shown: Promise<void> | undefined
+  if (jobs.length && !state.jobs.length) shown = travel('push', show)
   else if (jobs.length) show()
   prepareAll(jobs)
-  void inspectAll(jobs)
+  // A small file is read faster than the screen arrives, and what was found needs its row.
+  void Promise.resolve(shown).then(() => inspectAll(jobs))
   if (refused.length && wanted === 'clean') toast(`${refused.length > 1 ? `${refused.length} files were` : `“${refused[0]}” was`} skipped. Clean works on photos, and on MP4, MOV and 3GP videos.`)
   else if (refused.length) {
     const ext = refused[0].split('.').pop()!.toLowerCase()
@@ -74,10 +76,9 @@ export function addFiles(files: Iterable<File>, wanted?: string) {
 
 /** One file at a time, so a long list doesn't read everything into memory at once. */
 async function inspectAll(jobs: Job[]) {
-  const { inspectFile } = await import('../clean')
   for (const j of jobs) {
     let found: MetaReport | null = null
-    try { found = await inspectFile(j.file, j.from.id) } catch { found = null }
+    try { found = await (await import('../clean')).inspectFile(j.file, j.from.id) } catch { found = null }
     if (state.jobs.some((x) => x.id === j.id)) patch(j.id, { found })
   }
 }

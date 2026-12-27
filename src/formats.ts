@@ -315,7 +315,7 @@ export function canConvert(from: Format, to: Format): boolean {
   return false
 }
 
-export const targetsFor = (from: Format) => { const c = cleanFor(from); return [...list.filter((to) => canConvert(from, to)), ...(c ? [c] : [])] }
+export const targetsFor = (from: Format) => list.filter((to) => canConvert(from, to))
 
 /** What most people want first, per kind of file. */
 const DEFAULTS: Record<string, string> = {

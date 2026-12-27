@@ -1,7 +1,12 @@
 import { useId, useState } from 'react'
-import { isClean } from '../formats'
+import { CLEANS_IN_PLACE, isClean } from '../formats'
 import { Icon } from './motion'
 import type { Job } from './store'
+
+/** "AI generation data, Content Credentials (C2PA), location": names that are written with capitals keep them. */
+export const listed = (titles: string[], start = true) => titles.map((t, i) => ((i || !start) && !/^(AI|XMP|Content|Photoshop)/.test(t) ? t.toLowerCase() : t)).join(', ')
+/** What stayed in the finished files because the person chose to keep it. The color profile says nothing about anyone. */
+export const keptIn = (job: Job) => [...new Set((job.checked ?? []).flatMap((c) => c?.report.groups.filter((g) => g.key !== 'icc' && !c.left.includes(g.title)).map((g) => g.title) ?? []))]
 
 /** "Location, camera details and 12 more", or why there is nothing to show. */
 function summary(job: Job) {
@@ -9,9 +14,8 @@ function summary(job: Job) {
   if (job.found === null) return 'Decant can’t read the details in this kind of file.'
   const groups = job.found.groups.filter((g) => g.key !== 'icc')
   if (!groups.length) return 'Nothing about where, when or how it was made.'
-  const named = groups.slice(0, 2).map((g, i) => (i && !/^(AI|XMP|Content)/.test(g.title) ? g.title.toLowerCase() : g.title))
   const rest = job.found.count - groups.slice(0, 2).reduce((n, g) => n + Math.max(1, g.items.length), 0)
-  return `${named.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`.replace(/^./, (c) => c.toUpperCase())
+  return `${listed(groups.slice(0, 2).map((g) => g.title))}${rest > 0 ? ` and ${rest} more` : ''}`
 }
 
 /** After the work: what the new file was checked for, and what it still holds. */
@@ -19,14 +23,14 @@ function Verdict({ job }: { job: Job }) {
   const checked = (job.checked ?? []).filter((c) => c !== null)
   if (job.status !== 'done' || !checked.length) return null
   const left = [...new Set(checked.flatMap((c) => c.left))]
-  const kept = [...new Set(checked.flatMap((c) => c.report.groups.filter((g) => g.key !== 'icc' && !c.left.includes(g.title)).map((g) => g.title)))]
+  const kept = keptIn(job)
   const good = !left.length
   return (
     <p className="verdict" data-good={good || undefined} role="status">
       <span className="verdict-mark"><Icon name={good ? 'check' : 'close'} size={16} /></span>
       <span>
         <b>{good ? (kept.length ? 'Checked: kept only what you chose' : 'Checked: nothing left to give away') : 'Checked: some details are still there'}</b>
-        <small>{good ? (kept.length ? `Still inside, as you asked: ${kept.join(', ').toLowerCase()}.` : isClean(job.to) ? 'Every pixel and frame is unchanged.' : 'The new file was read back after it was made.') : `${left.join(', ')}. This format keeps them in a way Decant can’t take out.`}</small>
+        <small>{good ? (kept.length ? `Still inside, as you asked: ${listed(kept, false)}.` : isClean(job.to) && CLEANS_IN_PLACE.has(job.from.id) && !job.settings.redraw ? 'Every pixel and frame is unchanged.' : 'The new file was read back after it was made.') : `${listed(left)}. This format keeps them in a way Decant can’t take out.`}</small>
       </span>
     </p>
   )

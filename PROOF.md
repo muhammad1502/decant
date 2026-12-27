@@ -56,7 +56,7 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 ## Interface
 
-- Checks passed: 443 of 443, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
+- Checks passed: 453 of 453, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
 - Accessibility: axe reported 0 pages with problems out of 36. No screen reader user has tried it.
 - Frames: hero 60 fps, converting 60 fps. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: none

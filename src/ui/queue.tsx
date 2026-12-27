@@ -6,6 +6,7 @@ import { pictureOf } from './preview'
 import { FileIcon } from './file-icon'
 import { FormatMenu } from './menu'
 import { CATEGORY_NAMES } from '../clean/keep'
+import { keptIn, listed } from './details'
 import { Icon, useMagnet } from './motion'
 import { calm, Liquid, type LiquidHandle } from './liquid'
 import { allOutputs, bytes, clearJobs, convertAll, convertOne, feel, moveJob, removeJob, isAndroidApp, isApp, onlyCleaning, SAVE, saveEach, saveOutputs, shareOutputs, setAllTargets, setEverywhere, setJoin, setTarget, stopAll, useStore, type Job } from './store'
@@ -37,9 +38,14 @@ function gives(job: Job) {
 }
 function leftover(job: Job) {
   const left = [...new Set((job.checked ?? []).flatMap((c) => c?.left ?? []))]
-  if (left.length) return `. Still has ${left.join(', ').toLowerCase()}`
+  if (left.length) return `. Still has ${listed(left, false)}`
+  const kept = keptIn(job)
+  if (isClean(job.to) && kept.length) return `. Kept ${listed(kept.slice(0, 3), false)}${kept.length > 3 ? ` and ${kept.length - 3} more` : ''}`
   return isClean(job.to) && job.checked?.some(Boolean) ? '. Nothing left to give away' : ''
 }
+
+/** A cleaned file can get a new name, and that is the one to look for afterwards. */
+const shownName = (j: Job) => (j.status === 'done' && isClean(j.to) ? j.outputs[0].name : j.file.name)
 
 const doing = (j: Job) => (/^Loading|^Waiting$|^$/.test(j.stage) ? 'Getting ready' : j.stage)
 
@@ -167,7 +173,7 @@ function CleanChoices({ jobs }: { jobs: Job[] }) {
   return <>
     <p className="stage-note" aria-live="polite">{names(jobs)}</p>
     <div className="size-rows">{controls.map((c) => <Field key={c.key} control={c} value={most.settings[c.key]} onChange={(v) => setEverywhere(c.key, v)} />)}</div>
-    <p className="stage-note">{!drawn ? 'Quality stays exactly the same.' : drawn === jobs.length ? `${drawn === 1 ? 'This picture is' : 'These pictures are'} saved again as new, in high quality.` : `${drawn} of ${jobs.length} files are saved again as new pictures. The rest keep their exact quality.`}</p>
+    <p className="stage-note">{!drawn ? 'Quality stays exactly the same.' : drawn === jobs.length ? `${drawn === 1 ? 'This picture is' : 'These pictures are'} saved again as new, in high quality.` : `${drawn} of ${jobs.length} files ${drawn === 1 ? 'is saved again as a new picture' : 'are saved again as new pictures'}. The rest keep their exact quality.`}</p>
   </>
 }
 const count = (jobs: Job[]) => jobs.reduce((n, j) => n + (j.found?.count ?? 0), 0)
@@ -175,8 +181,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 /** "Location, camera and device, dates and times", from all files together. */
 function names(jobs: Job[]) {
   const all = new Set(jobs.flatMap((j) => j.found?.groups.filter((g) => g.key !== 'icc').map((g) => g.title) ?? []))
-  const list = [...all].slice(0, 4).map((t, i) => (i && !/^(AI|XMP|Content)/.test(t) ? t.toLowerCase() : t))
-  return list.length ? `${list.join(', ')}${all.size > 4 ? ` and ${all.size - 4} more` : ''}.` : jobs.some((j) => j.found === undefined) ? ' ' : 'You can still clean, to be sure and to get a new name.'
+  if (all.size) return `${listed([...all].slice(0, 4))}${all.size > 4 ? ` and ${all.size - 4} more` : ''}.`
+  return jobs.some((j) => j.found === undefined) ? ' ' : jobs.some((j) => j.found === null) ? 'Decant can’t list what is inside, but cleaning still takes it out.' : 'You can still clean, to be sure and to get a new name.'
 }
 
 function JoinRow() {
@@ -201,10 +207,11 @@ function Stage({ jobs }: { jobs: Job[] }) {
   const cleaning = onlyCleaning(jobs)
   const reading = jobs.some((j) => j.found === undefined), details = count(jobs)
   const gone = details - good.reduce((n, j) => n + (j.checked ?? []).reduce((m, c) => m + (c?.report.count ?? 0), 0), 0)
+  const unread = jobs.some((j) => j.found === null), kept = good.some((j) => keptIn(j).length)
   const unclean = good.some((j) => j.checked?.some((c) => c?.left.length))
-  const heading = phase === 'ready' ? (failed === jobs.length ? (cleaning ? 'That file could not be cleaned' : 'That didn’t work. Try another format') : cleaning ? (reading ? 'Looking inside' : details ? `${plural(details, 'hidden detail')} found` : 'No hidden details found') : one ? 'What should it become?' : `What should these ${jobs.length} files become?`)
+  const heading = phase === 'ready' ? (failed === jobs.length ? (cleaning ? `${one ? 'That file' : 'Those files'} could not be cleaned` : 'That didn’t work. Try another format') : cleaning ? (reading ? 'Looking inside' : details ? `${plural(details, 'hidden detail')} found` : unread ? 'Ready to clean' : 'No hidden details found') : one ? 'What should it become?' : `What should these ${jobs.length} files become?`)
     : phase === 'working' ? (cleaning ? (one ? 'Cleaning your file' : `Cleaning ${jobs.length} files`) : one ? `Making your ${name} file` : `Converting ${jobs.length} files`)
-    : joined ? 'Your joined PDF is ready' : failed ? `${done} of ${jobs.length} files are ready` : unclean ? 'Cleaned, but some details stayed' : cleaning ? (one ? 'Your file is clean' : `Your ${jobs.length} files are clean`) : one ? `Your ${name} file is ready` : `Your ${jobs.length} files are ready`
+    : joined ? 'Your joined PDF is ready' : failed ? `${done} of ${jobs.length} files are ready` : unclean ? 'Cleaned, but some details stayed' : cleaning && kept ? (one ? 'Your file is ready' : `Your ${jobs.length} files are ready`) : cleaning ? (one ? 'Your file is clean' : `Your ${jobs.length} files are clean`) : one ? `Your ${name} file is ready` : `Your ${jobs.length} files are ready`
   return (
     <section className="stage" data-phase-of={phase} aria-labelledby="stage-title">
       {phase !== 'ready' && <div className="stage-art" aria-hidden="true">
@@ -216,7 +223,7 @@ function Stage({ jobs }: { jobs: Job[] }) {
       {phase === 'ready' && (cleaning ? <CleanChoices jobs={jobs} /> : <Picker jobs={jobs} />)}
       {phase === 'working' && <p className="stage-note">{one ? '' : `${done} of ${jobs.length} finished. `}{doing(now)}, {Math.round(part * 100)}%</p>}
       {phase === 'done' && <>
-        {cleaning ? <p className="stage-note">{gone > 0 ? `${plural(gone, 'hidden detail')} taken out.` : 'There was nothing to take out.'}</p> : <p className="stage-note result"><span>{bytes(before)}</span><Icon name="arrow" size={16} /><b>{bytes(after)}</b><span className="result-change" data-up={after > before || undefined}>{change(before, after)}</span></p>}
+        {cleaning ? <p className="stage-note">{gone > 0 ? `${plural(gone, 'hidden detail')} taken out.${kept ? ' The rest stayed, as you asked.' : ''}` : unread || reading ? 'Anything hidden was left behind.' : kept ? 'Everything stayed, as you asked.' : 'There was nothing to take out.'}</p> : <p className="stage-note result"><span>{bytes(before)}</span><Icon name="arrow" size={16} /><b>{bytes(after)}</b><span className="result-change" data-up={after > before || undefined}>{change(before, after)}</span></p>}
         {one && lead.notes.length > 0 && <p className="stage-note">{lead.notes[0]}</p>}
       </>}
     </section>
@@ -224,7 +231,7 @@ function Stage({ jobs }: { jobs: Job[] }) {
 }
 
 function Status({ job }: { job: Job }) {
-  if (job.status === 'error') return <span className="job-meta job-error">Not converted. {job.error}</span>
+  if (job.status === 'error') return <span className="job-meta job-error">{isClean(job.to) ? 'Not cleaned' : 'Not converted'}. {job.error}</span>
   if (job.status === 'working') return <span className="job-meta">{doing(job)}{job.progress > 0.3 && job.progress < 1 ? `, ${Math.round(((job.progress - 0.3) / 0.65) * 100)}%` : ''}</span>
   if (job.status === 'done') return <span className="job-meta">{bytes(total([job]))}, {change(job.file.size, total([job])).toLowerCase()}{job.outputs.length > 1 ? `, ${job.outputs.length} files` : ''}{leftover(job)}{job.notes.length ? `. ${job.notes[0]}` : ''}</span>
   const huge = job.from.engine === 'media' && job.from.family === 'video' && job.file.size > 200e6
@@ -310,7 +317,7 @@ export function Queue({ onOpen, onAdd }: { onOpen: (id: string) => void; onAdd: 
           {sortable && <button type="button" className="grip" aria-label={`Move ${job.file.name}, position ${i + 1} of ${jobs.length}. Use the arrow keys`} onPointerDown={(e) => lift(e, job.id)}
             onKeyDown={(e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); moveJob(job.id, i + d) } }}><Icon name="grip" /></button>}
           <Thumb job={job} />
-          <div className="job-text"><span className="job-name" title={job.file.name}>{job.file.name}</span><Status job={job} /></div>
+          <div className="job-text"><span className="job-name" title={shownName(job)}>{shownName(job)}</span><Status job={job} /></div>
           <div className="job-actions">
             {(!one || job.status === 'done') && !onlyCleaning(jobs) && <Target job={job} />}
             {job.status === 'error' && !one && <button type="button" className="small-button" aria-label={`Try again with ${job.file.name}`} onClick={() => convertOne(job.id)}><Icon name="retry" size={16} />Try again</button>}

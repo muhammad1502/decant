@@ -6,6 +6,7 @@ import { Field, visible } from './controls'
 import { Preview } from './preview'
 import { Details } from './details'
 import { Icon, Tabs } from './motion'
+import { Toast } from './toast'
 import { growFrom, useBottomSheet } from './spring'
 import { convertOne, SAVE, saveOutputs, setReading, setSettings, shareSettings, toast, useStore, type Job } from './store'
 
@@ -33,6 +34,8 @@ export function Sheet({ id, onClose }: { id: string; onClose: () => void }) {
         <button type="button" className="sheet-close" onClick={close} aria-label="Close"><Icon name="close" /></button>
         <Content job={job} close={close} hold={hold} />
       </div>}
+      {/* Nothing outside an open dialog can be pressed or is read out. */}
+      <Toast />
     </dialog>
   )
 }

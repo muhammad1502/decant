@@ -28,7 +28,8 @@ export function FormatsList() {
             onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearching(isApp) } }} />
         </div>
       </div>
-      <ul className="formats" aria-live="polite">
+      <p className="visually-hidden" role="status">{q && (hits.length === 1 ? '1 format found' : `${hits.length} formats found`)}</p>
+      <ul className="formats">
         {shown.map((f) => {
           const n = f.read ? targetsFor(f).length : 0
           return (

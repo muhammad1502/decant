@@ -550,6 +550,7 @@ const suites = {
       await back(page)
       await page.getByRole('radio', { name: 'Everything' }).first().tap()
       await convertAll(page); await page.waitForTimeout(300)
+      check('a cleaned file is listed under its new name', /^photo-[0-9a-f]{8}\.jpg$/.test(await page.locator('.job-name').first().textContent()), await page.locator('.job-name').first().textContent())
       check('it says the files are clean', /files are clean/.test(await page.locator('.stage').textContent()), await page.locator('.stage').textContent())
       const made = () => page.evaluate(() => window.told.filter((t) => t.startsWith('create')))
       await page.locator('.button-pour').tap(); await page.waitForTimeout(1200)
@@ -559,6 +560,34 @@ const suites = {
       await page.route('**/received/0', (r) => r.fulfill({ path: files('jpg.jpg')[0], contentType: 'image/jpeg' }))
       await page.evaluate(() => { window.incoming = JSON.stringify({ files: [{ path: '/received/0', name: 'Holiday.jpg', type: 'image/jpeg' }], to: 'clean' }); return decantReceive() }); await page.waitForTimeout(600)
       check('“Clean with Decant” in the Share menu leads straight to cleaning', (await page.locator('.button-pour').textContent()).includes('Clean'))
+      await back(page); await page.locator('.tab-bar button', { hasText: 'Clean' }).tap(); await page.waitForTimeout(400)
+      // Only the location goes, so the app must not say that nothing is left.
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Choose photos or videos' }).click()])
+      await chooser.setFiles('test/out/clean/meta.jpg'); await page.waitForTimeout(900)
+      check('a small file is read even while the screen slides in', /hidden details found/.test(await page.locator('.stage h1').textContent()), await page.locator('.stage h1').textContent())
+      await page.getByRole('radio', { name: 'Location' }).first().tap(); await convertAll(page); await page.waitForTimeout(300)
+      const said = await page.locator('.queue').textContent()
+      check('what was kept is named, and the file is not called clean', /Kept .*camera/.test(said) && /is ready/.test(said) && !/is clean|Nothing left/.test(said), said)
+      await page.getByRole('button', { name: /^View/ }).tap(); await page.waitForTimeout(700)
+      await page.locator('.sheet-foot .button').tap(); await page.locator('.toast button', { hasText: 'Open' }).tap({ timeout: 5000 })
+      check('a message over an open sheet can be pressed', (await last(page, 'open')) !== undefined)
+      await back(page)
+      const again = await open(phone)
+      await again.locator('.tab-bar button', { hasText: 'Clean' }).tap(); await again.waitForTimeout(400); await clean(again, 'bmp.bmp'); await convertAll(again); await again.waitForTimeout(300)
+      await again.getByRole('button', { name: /^View/ }).tap(); await again.waitForSelector('.verdict')
+      check('a picture that was drawn again is not called unchanged', !/unchanged/.test(await again.locator('.verdict').textContent()))
+    }
+    /** On the website Clean is a page with its own address. */
+    const address = async () => {
+      const page = await open({ viewport: { width: 1280, height: 800 } })
+      await page.locator('.nav-links a', { hasText: 'Clean' }).click(); await page.waitForTimeout(300)
+      const title = () => page.locator('h1').textContent()
+      check('Clean has its own address and title', page.url().endsWith('#clean') && /clean/.test(await page.title()) && /give away/.test(await title()))
+      check('the keyboard goes on from the new page', (await page.evaluate(() => document.activeElement.id)) === 'main')
+      await page.reload(); check('it is still there after a reload', /give away/.test(await title()))
+      await page.goBack(); await page.waitForTimeout(300); check('Back leads to Convert', /convert/.test(await title()), await title())
+      await page.getByRole('button', { name: 'Search formats' }).click(); await page.getByRole('textbox', { name: /Search formats/ }).fill('heic')
+      check('a search says how much it found', (await page.locator('#formats [role=status]').textContent()) === '1 format found', await page.locator('#formats [role=status]').textContent())
     }
     /** Moves as on iOS: by Apple's springs, from where the finger is, and out of the thing that was pressed. */
     const motion = async () => {
@@ -617,7 +646,7 @@ const suites = {
       await button.tap(); const steps = await grow
       check('the search field grows out of its button, to the left', falls(steps.map(([l]) => l)) && steps[0][0] - steps.at(-1)[0] > 200 && steps.every(([, r, i]) => Math.abs(r - steps[0][1]) < 1 && Math.abs(i - before.x) < 1), before.x + ' ' + steps.filter((_, i) => i % 6 === 0).map((s) => s.map(Math.round)).join(' | '))
     }
-    await Promise.all([flows(), cleaning(), shapes('light'), shapes('dark')])
+    await Promise.all([flows(), address(), cleaning(), shapes('light'), shapes('dark')])
     await motion()
   },
 
