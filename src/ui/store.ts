@@ -183,6 +183,9 @@ export function toggleFavourite(id: string) {
 }
 export const setJoin = (join: boolean) => set({ join, joined: null })
 
+/** What the preview already made with exactly these settings, so pressing Convert does not make it again. */
+export const previewed = new WeakMap<Settings, { file: File; from: Format; to: Format; result: Awaited<ReturnType<typeof convert>> }>()
+
 async function runJob(id: string) {
   const job = state.jobs.find((j) => j.id === id)
   if (!job) return
@@ -191,7 +194,8 @@ async function runJob(id: string) {
   patch(id, { ...fresh, status: 'working', stage: 'Waiting' })
   let shown = 0
   try {
-    const r = await convert(job.file, job.from, job.to, job.settings, (stage, fraction = 0) => {
+    const made = previewed.get(job.settings)
+    const r = made?.file === job.file && made.from === job.from && made.to === job.to ? made.result : await convert(job.file, job.from, job.to, job.settings, (stage, fraction = 0) => {
       // Progress arrives far faster than anyone can see.
       const now = performance.now()
       if (now - shown < 50 && fraction && fraction < 1) return
@@ -210,7 +214,7 @@ async function runJob(id: string) {
 let going: ViewTransition | undefined
 /** Moves to another screen of the app: into the files, back out of them, or on to converting. */
 function travel(how: 'push' | 'pop' | 'start', change: () => void): Promise<void> {
-  if (!isApp || calm() || !document.startViewTransition || document.hidden || 'still' in document.documentElement.dataset) { change(); return Promise.resolve() }
+  if (!isApp || calm() || !document.startViewTransition || document.hidden || 'light' in document.documentElement.dataset || 'still' in document.documentElement.dataset) { change(); return Promise.resolve() }
   const root = document.documentElement
   root.dataset.travel = how
   const t = going = document.startViewTransition(() => flushSync(change))

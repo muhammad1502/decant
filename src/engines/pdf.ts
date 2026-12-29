@@ -1,5 +1,6 @@
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import './older'
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from './pdf-worker?worker&url'
 import { PDFDocument, degrees } from '@cantoo/pdf-lib'
 import { pageList } from './pages'
 import { shrinkPdf } from './pdf-shrink'

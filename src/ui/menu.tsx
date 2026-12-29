@@ -24,8 +24,9 @@ export function FormatMenu({ anchor, formats, popular, value, title, onPick, onC
     if (loved.length) out.push(['Favorites', loved])
     if (first.length) out.push(['Popular', first])
     for (const fam of FAMILIES) {
-      const groups = Object.groupBy(hits.filter((f) => f.family === fam.id && !loved.includes(f) && !first.includes(f)), (f) => (f.group === 'Everyday' ? fam.plural : f.group))
-      for (const [name, list] of Object.entries(groups)) out.push([name, list!])
+      const groups: Record<string, Format[]> = {}
+      for (const f of hits) if (f.family === fam.id && !loved.includes(f) && !first.includes(f)) (groups[f.group === 'Everyday' ? fam.plural : f.group] ??= []).push(f)
+      out.push(...Object.entries(groups))
     }
     return out
   }, [formats, popular, query, favourites])

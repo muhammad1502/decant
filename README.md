@@ -15,7 +15,7 @@ npm run dev
 
 ## Android
 
-[Download the APK](https://github.com/muhammad1502/decant/raw/android-apk/Decant-1.6.2.apk). It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder or sent on with Share. Files can come from the Share menu of any app, and a long press on the icon offers cleaning a photo and four common conversions. Photos and videos also get “Clean with Decant” in the Share menu. Documents need Android System WebView 137 or newer, which the Play Store keeps up to date.
+[Download the APK](https://github.com/muhammad1502/decant/raw/android-apk/Decant-1.6.2.apk). It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder or sent on with Share. Files can come from the Share menu of any app, and a long press on the icon offers cleaning a photo and four common conversions. Photos and videos also get “Clean with Decant” in the Share menu. It runs from Android System WebView 98, and documents need 137 or newer. The Play Store keeps it up to date.
 
 To build it, run `npm run build`, then `gradle assembleRelease` in `android/` with the Android SDK installed. Put your signing key's `storeFile`, `password` and `alias` in `android/key.properties`; without it the APK is unsigned.
 

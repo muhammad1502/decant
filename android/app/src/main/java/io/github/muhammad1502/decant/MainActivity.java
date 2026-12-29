@@ -113,10 +113,6 @@ public class MainActivity extends Activity {
             }
         });
         open();
-        // The document converter uses a WebAssembly feature that arrived in version 137.
-        var engine = WebView.getCurrentWebViewPackage();
-        if (engine != null && engine.versionName.matches("\\d{1,4}\\..*") && Integer.parseInt(engine.versionName.split("\\.")[0]) < 137)
-            Toast.makeText(this, "Documents won’t convert until you update Android System WebView in the Play Store.", Toast.LENGTH_LONG).show();
     }
 
     /** Tells the page how tall the phone's bars are, in the page's own units. */

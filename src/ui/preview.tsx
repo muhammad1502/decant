@@ -4,7 +4,7 @@ import { format, isClean, type Format } from '../formats'
 import { defaultsFor, type Settings } from '../settings'
 import { Icon } from './motion'
 import { Player } from './player'
-import { bytes } from './store'
+import { bytes, previewed } from './store'
 import { FullScreen, Viewer } from './viewer'
 
 const SHOWN_BY_BROWSER = new Set(['jpg', 'png', 'webp', 'avif', 'gif', 'bmp', 'ico', 'apng', 'svg'])
@@ -64,6 +64,7 @@ export function Preview({ file, from, to, settings, done, player }: { file: File
     const timer = setTimeout(async () => {
       try {
         const r = done ?? await convert(file, from, to, settings, quiet, control.signal)
+        if (!done) previewed.set(settings, { file, from, to, result: r as Awaited<ReturnType<typeof convert>> })
         const known = original.current?.file === file && original.current.from === from ? original.current.blob : null
         const next = await look(file, from, r.outputs, r.notes, control.signal, known)
         original.current = { file, from, blob: next.before }

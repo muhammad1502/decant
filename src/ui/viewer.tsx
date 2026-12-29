@@ -44,6 +44,9 @@ export function Viewer({ before, after, alt, page, loading, onCloser, children }
     el.toggleAttribute('data-no-before', !narrow && c - l < 80)
     el.toggleAttribute('data-no-after', held || (!narrow && r - c < 70))
     for (const [k, v] of Object.entries({ s: s, x: `${x}px`, y: `${y}px`, cut: `${c}px`, l: `${narrow ? 0 : l}px`, r: `${narrow ? 0 : W - r}px`, t: `${t}px`, b: `${b}px` })) el.style.setProperty(`--${k}`, String(v))
+    // Set here and not with container units, which arrived in Chrome 105.
+    const room = page ? 40 : 0
+    for (const i of el.querySelectorAll('img')) { const shape = i.naturalWidth / i.naturalHeight || 1, w = Math.min(el.clientWidth - room, (el.clientHeight - room) * shape); i.style.width = `${w}px`; i.style.height = `${w / shape}px` }
     setScale(Math.round(s * 10) / 10)
     if (!held) setCut(Math.round(((c - l) / Math.max(1, r - l)) * 100))
     if (s > 1.2) onCloser()
@@ -182,8 +185,9 @@ export function Viewer({ before, after, alt, page, loading, onCloser, children }
   const picture = (src: string, name: string, main = false) => (
     <img src={src} alt={name} draggable={false} onLoad={(e) => {
       const { naturalWidth: w, naturalHeight: h } = e.currentTarget, ratio = w && h ? w / h : 1
-      e.currentTarget.style.setProperty('--shape', String(ratio))
-      if (main) { shape.current = ratio; settle(); box.current!.removeAttribute('data-settle') }
+      if (main) shape.current = ratio
+      settle()
+      box.current!.removeAttribute('data-settle')
     }} />
   )
   return (

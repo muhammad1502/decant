@@ -22,7 +22,11 @@ let pandoc: Promise<Pandoc> | undefined
 let typst: Promise<TypstCompiler> | undefined
 
 const loadPandoc = (stage: Stage) =>
-  (pandoc ??= engineBytes(pandocUrl, 'document', 62515002, stage).then((b) => createPandocInstance(b.buffer)))
+  (pandoc ??= engineBytes(pandocUrl, 'document', 62515002, stage).then((b) => createPandocInstance(b.buffer)).catch((e) => {
+    pandoc = undefined
+    // It uses a WebAssembly feature that arrived in Chrome 137.
+    throw e instanceof WebAssembly.CompileError ? new Error('Documents need a newer Android System WebView or browser. Update it, then try again. Everything else works.') : e
+  }))
 
 const loadTypst = (stage: Stage) =>
   (typst ??= (async () => {

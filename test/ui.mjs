@@ -105,7 +105,8 @@ const suites = {
     const hues = await page.evaluate(() => { const s = getComputedStyle(document.documentElement); return ['--bg-alt', '--text', '--text-2', '--divider', '--fill', '--fill-strong'].map((k) => { const n = parseInt(s.getPropertyValue(k).trim().slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return Math.round(60 * (mx === g ? 2 + (b - r) / d : mx === r ? ((g - b) / d) % 6 : 4 + (r - g) / d)) }) })
     check('greys share one hue', Math.max(...hues) - Math.min(...hues) <= 12, hues)
     const css = readFileSync('src/styles/app.css', 'utf8')
-    check('full screens use svh, never vh', !/\d(?<!s)vh/.test(css.replace(/svh/g, '')))
+    const tall = [...css.matchAll(/ height: ([^;]*\dvh[^;]*); height: ([^;]*);/g)]
+    check('full screens use svh, and vh only just before it for old engines', tall.length === 4 && tall.every(([, old, now]) => old.replace('vh', 'svh') === now) && (css.match(/ height: [^;]*\dvh/g) ?? []).length === 4, tall.length)
     const html = readFileSync('dist/index.html', 'utf8')
     check('share image and description are set', /og:image/.test(html) && /name="description"/.test(html) && (await page.request.get(url + 'og.png')).headers()['content-type'] === 'image/png')
   },
@@ -619,7 +620,10 @@ const suites = {
       check('a double tap zooms on the whole screen', (await see()).s >= 2.5 && (await page.locator('dialog.full .compare').boundingBox()).height === 880, JSON.stringify(await see()))
       await page.evaluate(axe); const r = await page.evaluate(() => window.axe.run(document.querySelector('.full'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }))
       check('whole screen: axe', !r.violations.length, r.violations.map((v) => `${v.id} ${v.nodes[0].target}`))
+      const busy = await page.evaluate(() => { window.spawned = 0; const post = Worker.prototype.postMessage; Worker.prototype.postMessage = function (...a) { window.spawned++; return post.apply(this, a) }; return true })
       await back(page); check('Back leaves the whole screen but not the settings', (await page.locator('dialog[open]').count()) === 1 && await page.locator('.sheet').isVisible())
+      await page.locator('.sheet-foot .button').tap(); await page.waitForSelector('[data-phase=done]', { timeout: 15000 })
+      check('Convert uses what the preview already made', busy && (await page.evaluate(() => window.spawned)) === 0, await page.evaluate(() => window.spawned))
       check('no errors while zooming', !page.problems.length, page.problems.join(' | '))
       // The website stays a page that can be zoomed, for people who need that. The picture there zooms with a mouse and keys too.
       const site = await open({ viewport: { width: 1280, height: 800 } })

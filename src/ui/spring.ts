@@ -18,10 +18,10 @@ export function springAt(t: number, away: number, speed: number, duration: numbe
 function springTo(el: HTMLElement, from: number, to: number, speed: number, duration: number, bounce: number) {
   const frames: Keyframe[] = []
   let t = 0, left = from - to
-  do { frames.push({ translate: `0 ${to + left}px` }); t += 1 / 120; left = springAt(t, from - to, speed, duration, bounce) } while (t < 1.5 && (Math.abs(left) > 0.5 || t < 0.1))
-  frames.push({ translate: `0 ${to}px` })
+  do { frames.push({ transform: `translateY(${to + left}px)` }); t += 1 / 120; left = springAt(t, from - to, speed, duration, bounce) } while (t < 1.5 && (Math.abs(left) > 0.5 || t < 0.1))
+  frames.push({ transform: `translateY(${to}px)` })
   el.style.animation = 'none'
-  el.style.translate = `0 ${to}px`
+  el.style.transform = `translateY(${to}px)`
   return el.animate(frames, { duration: t * 1000 })
 }
 
@@ -61,7 +61,7 @@ export const project = (speed: number) => (speed / 1000) * (0.998 / (1 - 0.998))
 
 const SLOP = 6
 const phone = () => matchMedia('(max-width: 734px)').matches
-const now = (el: HTMLElement) => parseFloat(getComputedStyle(el).translate.split(' ')[1] ?? '0') || 0
+const now = (el: HTMLElement) => new DOMMatrix(getComputedStyle(el).transform).f
 
 /**
  * A bottom sheet that belongs to the finger: it can be caught while it moves, follows one to one, resists being pulled up, and
@@ -93,7 +93,7 @@ export function useBottomSheet(sheet: RefObject<HTMLElement | null>, onGone: () 
       const at = now(el)
       el.getAnimations().forEach((a) => a.cancel())
       el.style.animation = 'none'
-      el.style.translate = `0 ${at}px`
+      el.style.transform = `translateY(${at}px)`
       grip.current = { from: e.clientY - at, path: [[e.timeStamp, e.clientY]], moved: false }
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -109,7 +109,7 @@ export function useBottomSheet(sheet: RefObject<HTMLElement | null>, onGone: () 
         e.currentTarget.setPointerCapture(e.pointerId)
       }
       const y = e.clientY - g.from
-      el.style.translate = `0 ${y < 0 ? -rubber(-y, el.offsetHeight) : y}px`
+      el.style.transform = `translateY(${y < 0 ? -rubber(-y, el.offsetHeight) : y}px)`
       el.style.setProperty('--pulled', `${Math.max(0, y / el.offsetHeight)}`)
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
@@ -122,7 +122,7 @@ export function useBottomSheet(sheet: RefObject<HTMLElement | null>, onGone: () 
       const at = now(el)
       if (e.type !== 'pointercancel' && at > 0 && at + project(speed) > el.offsetHeight / 2) return leave(speed)
       el.style.setProperty('--pulled', '0')
-      if (calm()) el.style.translate = '0 0'
+      if (calm()) el.style.transform = 'none'
       else if (at) springTo(el, at, 0, at > 0 ? speed : 0, 0.4, 0)
     },
     onPointerCancel(e: PointerEvent<HTMLElement>) { hold.onPointerUp(e) },
