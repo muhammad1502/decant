@@ -78,4 +78,11 @@ if (android) {
 countOpen(isApp)
 render(<App />, document.getElementById('root')!)
 // The Android app holds every file already.
-if (import.meta.env.PROD && !android && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {})
+if (import.meta.env.PROD && !android && 'serviceWorker' in navigator) {
+  // On a first visit the page loads before the service worker can save it, so it is asked for again, or it would not open offline.
+  if (!navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const loaded = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((r) => r.initiatorType !== 'beacon' && r.name.startsWith(location.origin)).map((r) => r.name)
+    for (const url of new Set([location.pathname, ...loaded])) fetch(url).catch(() => {})
+  }, { once: true })
+  navigator.serviceWorker.register('./sw.js').catch(() => {})
+}

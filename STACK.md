@@ -6,7 +6,7 @@ Every number here was measured on December 29, 2026 with the scripts in `test/`,
 
 | Part | Before | Now | Effect |
 |---|---|---|---|
-| Interface library | React 19 | Preact 11 | Main script 127 kB to 48 kB, compressed |
+| Interface library | React 19 | Preact 11 | Main script 127 kB to 50 kB, compressed |
 | Styles | 12.5 kB | 6.8 kB, compressed | One plain file, no motion library |
 | Interface fonts | Two web fonts, 88 kB | The font of the device | Nothing to download |
 | JPG, PNG and WebP | ImageMagick | The browser's own codecs, where the result is the same kind of picture | No 16 MB engine, 2 to 4 times faster |
@@ -14,7 +14,7 @@ Every number here was measured on December 29, 2026 with the scripts in `test/`,
 | ImageMagick and Typst | Downloaded, then compiled | Compiled while they download | No second copy in memory |
 | FFmpeg | No progress while it downloads | Real progress | A slow line no longer looks stuck |
 
-Start on the imitated weak phone (`node test/start.mjs`): 232 kB to 59 kB downloaded, first paint 2,347 ms to 1,938 ms, main thread blocked 932 ms to 847 ms.
+Start on the imitated weak phone (`node test/start.mjs`): 232 kB to 60 kB downloaded, first paint 2,347 ms to 1,938 ms, main thread blocked 932 ms to 847 ms.
 
 ## Conversions
 

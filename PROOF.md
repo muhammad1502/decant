@@ -58,7 +58,7 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 - Checks passed: 557 of 557, on the production build. They cover both themes, phones from 320 pixels wide, a tablet and a desktop, sideways scrolling, text size, cut words, downloads, errors, stopping, touch, and working offline.
 - Accessibility: axe reported 0 pages with problems out of 85. No screen reader user has tried it.
-- Requests to other servers during the tests: none
+- Requests to other servers during the tests: none. The tests run a local copy. The hosted one also contacts Cloudflare's visit counter, and test/counter.mjs checks what it sends
 
 ## Feels like an app
 

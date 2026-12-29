@@ -376,11 +376,11 @@ const suites = {
 
   async offline() {
     const page = await open()
-    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 }); await again(page)
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 })
     await add(page, 'jpg.jpg', 'docx.docx', 'mp3.mp3', 'wav.wav'); await run(page); await page.waitForTimeout(3000)
     await page.context().setOffline(true); await again(page)
     await add(page, 'jpg.jpg', 'docx.docx', 'mp3.mp3', 'wav.wav'); await run(page)
-    check('converts pictures, documents and audio with no network', (await states(page)).join() === 'done,done,done,done', await page.locator('.file').allTextContents())
+    check('opens and converts with no network after one visit', (await states(page)).join() === 'done,done,done,done', await page.locator('.file').allTextContents())
   },
 }
 await suites[only]().catch((e) => check(`${only} ran to the end`, false, e.message.slice(0, 600) + (e.stack.match(/ui\.mjs:\d+/g) ?? []).join(' ')))

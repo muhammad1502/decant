@@ -2,7 +2,11 @@
 
 Converts documents, images, video, audio, spreadsheets, archives and fonts in your browser. Files are never uploaded: the converters run on your own device, and the page's content policy blocks every connection to another server. The one exception is the hosted site, which may also reach Cloudflare Web Analytics to count visits, without cookies. It also keeps daily totals of what is used, such as how many PNG files became WEBP. No total says anything about one person or holds a file name. Most pictures, PDFs, videos and sounds can be held under a file size you choose.
 
-![A fan of file pictures beside the name Decant](public/og.png)
+**[Open Decant](https://decant.mabddullah.workers.dev)**
+
+![A finished PDF of a contract, on a computer](docs/desktop.png)
+
+<img src="docs/phone.png" width="300" alt="The first screen on a phone: six shortcuts and an Add files button" />
 
 ## Run it
 
@@ -24,7 +28,9 @@ node test/live.mjs https://decant.mabddullah.workers.dev/
 
 ## Android
 
-[Download the APK](https://github.com/muhammad1502/decant/raw/android-apk/Decant-1.6.3.apk). It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder or sent on with Share. Files can come from the Share menu of any app, and a long press on the icon offers cleaning a photo and four common conversions. Photos and videos also get “Clean with Decant” in the Share menu. It runs from Android System WebView 98, and documents need 137 or newer. The Play Store keeps it up to date.
+The website works on a phone and is as fast as the app for most files, so start there. [STACK.md](STACK.md#android-app-or-website) has the timings. The app is for converting with no internet at all, and for the Share menu.
+
+[Download the APK](https://github.com/muhammad1502/decant/raw/android-apk/Decant-1.6.3.apk). It is version 1.6.3, which still has the design from before the redesign. It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder or sent on with Share. Files can come from the Share menu of any app, and a long press on the icon offers cleaning a photo and four common conversions. Photos and videos also get “Clean with Decant” in the Share menu. It runs from Android System WebView 98, and documents need 137 or newer. The Play Store keeps it up to date.
 
 To build it, run `npm run build`, then `gradle assembleRelease` in `android/` with the Android SDK installed. Put your signing key's `storeFile`, `password` and `alias` in `android/key.properties`; without it the APK is unsigned.
 
@@ -34,7 +40,7 @@ To build it, run `npm run build`, then `gradle assembleRelease` in `android/` wi
 - Settings for each conversion, with a live preview, the real output size, and a before and after slider for pictures.
 - Many files at once, each to its own format, saved together as a ZIP. Pictures and documents can be joined into one PDF.
 - Clean, a place of its own, shows what a photo or video says about where, when and how it was made, and takes it out: location, camera, dates, names, AI data and Content Credentials. JPEG, PNG, WebP, GIF, MP4 and MOV keep every pixel. HEIC, AVIF, TIFF, BMP and ICO are saved again as new pictures. Each finished file is read back to check. It comes from [plainframe](https://github.com/muhammad1502/plainframe).
-- Works offline once each converter has been used.
+- Opens offline after one visit, and converts offline once each converter has been used.
 - Light and dark themes, keyboard control, and reduced motion.
 
 How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).
@@ -69,6 +75,10 @@ How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).
 ## Tests
 
 The tests drive an installed copy of Chrome. `sh test/all.sh` runs everything and rewrites `PROOF.md`.
+
+## Design
+
+The design is in Figma. [`figma.md`](figma.md) says where each part is and how new work is laid out.
 
 ## License
 

@@ -16,6 +16,7 @@ Baseline: Decant 1.6.3, commit e2c3172.
 | 07 Convert | `32:12898` | The current design, built in the app. Phone, tablet and desktop, 19 screens each, plus notes. Replaces Home and Your files |
 | 08 Settings | `38:18135` | Settings and formats at three sizes, built in the app |
 | 09 Clean | `38:19883` | Clean at three sizes, built in the app |
+| 10 LinkedIn launch | `61:32126` | Four posts to pick from, each with a cover, a read me and a decision record |
 | 90 Archive | `18:5762` | Home, first try. Do not build from it |
 | 91 Archive | `23:8522` | Your files, first try. Do not build from it |
 
