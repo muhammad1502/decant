@@ -123,7 +123,7 @@ const suites = {
     const css = readFileSync('src/styles/app.css', 'utf8')
     check('no styles Chrome 98 does not know', !/:has\(|color-mix|@container|\bsvh|linear\(\d|^\s*(translate|scale|rotate):/m.test(css) && css.split('dvh').length - 1 <= css.split(/\d+vh/).length - 1)
     const html = await (await calm.request.get(url)).text()
-    check('share image and description are set', /og:image/.test(html) && /name="description"/.test(html) && (await calm.request.get(url + 'og.png')).headers()['content-type'] === 'image/png')
+    check('share image and description are set', /og:image" content="https:/.test(html) && /og:url" content="https:/.test(html) && /name="description"/.test(html) && (await calm.request.get(url + 'og.png')).headers()['content-type'] === 'image/png')
   },
 
   /** Several archives at once used to hang about one time in three. */
