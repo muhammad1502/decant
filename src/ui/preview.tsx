@@ -1,8 +1,10 @@
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { convert, type Output } from '../convert'
+import { convert, needs, type Output } from '../convert'
+import { missing, ready } from '../saved'
 import { format, isClean, type Format } from '../formats'
 import { defaultsFor } from '../settings'
+import { useSaved } from './downloads'
 import { FileIcon } from './file-icon'
 import { Icon } from './parts'
 import { Player } from './player'
@@ -16,6 +18,9 @@ const quiet = () => {}
 /** A picture the browser can show, whatever the file is, at most `size` wide. Null when there is nothing to look at. */
 export async function pictureOf(blob: Blob, f: Format, signal: AbortSignal, size = 1200): Promise<Blob | null> {
   if (SHOWN_BY_BROWSER.has(f.id)) return blob
+  // A look at a file is no reason to download a converter.
+  await ready
+  if (f.family === 'image' && missing(['image']).length) return null
   const file = new File([blob], `x.${f.exts[0]}`)
   const png = format('png')
   if (f.family === 'image' && f.read) return (await convert(file, f, png, { ...defaultsFor(f, png), ...(size < Infinity && { resize: 'fit', width: size, height: size }) }, quiet, signal)).outputs[0].blob
@@ -57,7 +62,9 @@ export function Preview({ job, live, player, small }: { job: Job; live?: boolean
   const { file, from, to, settings } = job
   const done = job.status === 'done' ? job : undefined
   // Sound converts fast enough to measure while you choose.
-  const heavy = (MEDIA(from) && !(to.family === 'audio' && file.size < 30e6)) || to.family === 'video' || from.engine === 'archive' || file.size > 40e6
+  useSaved()
+  const held = missing(needs(from, to, settings)).length > 0, blind = missing(['image']).length > 0
+  const heavy = held || (MEDIA(from) && !(to.family === 'audio' && file.size < 30e6)) || to.family === 'video' || from.engine === 'archive' || file.size > 40e6
   const making = !!live && !done && job.status === 'ready' && !heavy && !isClean(to)
   const [view, setView] = useState<View>()
   const [error, setError] = useState('')
@@ -67,6 +74,8 @@ export function Preview({ job, live, player, small }: { job: Job; live?: boolean
   const played = done && MEDIA(done.outputs[0].format) ? done.outputs[0] : MEDIA(from) && (!done || isClean(to)) ? { blob: file, format: from } : null
   const source = useUrl(played?.blob)
   const original = useRef<Blob | null | undefined>(undefined)
+  // Without its converter a picture could not be shown. Once that is saved, it can.
+  useEffect(() => { if (!blind && original.current === null) original.current = undefined }, [blind])
 
   useEffect(() => {
     const control = new AbortController()
@@ -87,7 +96,7 @@ export function Preview({ job, live, player, small }: { job: Job; live?: boolean
       } catch (e) { if (!control.signal.aborted) { setError((e as Error).message); setBusy(false) } }
     }, making ? 300 : 0)
     return () => { clearTimeout(timer); control.abort(new Error('Superseded')) }
-  }, [file, from, making || done ? to : null, making ? settings : null, done?.outputs, making])
+  }, [file, from, making || done ? to : null, making ? settings : null, done?.outputs, making, blind])
 
   // Pictures the browser can't show were made smaller for the first look. Up close that would make one side look worse than it is.
   const [closer, setCloser] = useState(false)

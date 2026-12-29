@@ -41,7 +41,8 @@ To build it, run `npm run build`, then `gradle assembleRelease` in `android/` wi
 - Many files at once, each to its own format, saved together as a ZIP. Pictures and documents can be joined into one PDF.
 - On a phone, Decant offers to go on the home screen once a file is done. Settings has the same button, also on a computer.
 - Clean, a place of its own, shows what a photo or video says about where, when and how it was made, and takes it out: location, camera, dates, names, AI data and Content Credentials. JPEG, PNG, WebP, GIF, MP4 and MOV keep every pixel. HEIC, AVIF, TIFF, BMP and ICO are saved again as new pictures. Each finished file is read back to check. It comes from [plainframe](https://github.com/muhammad1502/plainframe).
-- Opens offline after one visit, and converts offline once each converter has been used.
+- Opens offline after one visit. A converter works offline once it is saved: by using it, or ahead of time in Settings, where photos are 5 MB, documents 26 MB, and video and audio 9 MB.
+- Says so before it downloads a converter. The installed app asks on its first open, and the start screen keeps a reminder until all are saved.
 - Light and dark themes, keyboard control, and reduced motion.
 
 How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).
@@ -49,6 +50,8 @@ How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).
 ## Limits
 
 - The first conversion of most kinds downloads its converter, 16 to 91 MB before compression. JPG, PNG and WebP pictures, and most MP4, MOV, WebM, MP3, M4A and WAV files, need no such download in a current Chrome or Edge.
+- A few JPG, PNG, WebP, film and sound files turn out to need the full converter only once they are opened. That download starts without a notice, and its progress is shown.
+- Safari may delete saved converters after seven days of use without a visit. Decant asks the browser to keep them, and the reminder comes back if they are gone.
 - Old Word and PowerPoint files (`.doc`, `.ppt`), Apple Pages and Keynote can't be read.
 - PDF to Word rebuilds the text, not the page layout. Scanned pages have no text to rebuild, because there is no text recognition.
 - Files over about 2 GB don't fit in a browser's memory. Long videos take much longer than in a desktop app.

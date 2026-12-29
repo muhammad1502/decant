@@ -1,8 +1,11 @@
 import type { ComponentChildren, RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isClean, popular, targetsFor, type Family } from '../formats'
+import { needs } from '../convert'
+import { missing } from '../saved'
 import { defaultsFor, groupsFor, MAIN, type Control } from '../settings'
 import { Field, visible } from './controls'
+import { Notice, Reminder, useSaved } from './downloads'
 import { FileIcon } from './file-icon'
 import { InstallCard } from './install'
 import { FileList } from './files'
@@ -234,6 +237,9 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
   const outputs = allOutputs(clean), good = jobs.filter((j) => j.status === 'done')
   const joining = !clean && join && canJoin(jobs)
   const added = jobs.length > 0
+  useSaved()
+  const lacking = phase === 'ready' ? missing([...new Set(jobs.filter((j) => j.status !== 'done').flatMap((j) => needs(j.from, j.to, j.settings)))]) : []
+  const notice = lacking.length > 0 && <Notice parts={lacking} wide={wide} />
 
   // The start screen just left, so a screen reader goes on from here.
   const first = useRef(true)
@@ -248,7 +254,7 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
 
   const foot = phase === 'start' ? (wide ? <p className="lock"><Icon name="lock" size={16} />Files stay on this device</p> : <button type="button" className="button" onClick={() => picker.open()}><Icon name="plus" />{clean ? 'Add photos or videos' : 'Add files'}</button>)
     : working ? <Working jobs={jobs} clean={clean} />
-      : phase === 'ready' ? <button type="button" className="button" onClick={() => convertAll(clean)}>{clean && <Icon name="eraser" />}{joining ? 'Make one PDF' : one ? (clean ? (one.found?.count === 0 ? 'Clean anyway' : 'Clean') : 'Convert') : `${clean ? 'Clean' : 'Convert'} ${plural(todo, 'file')}`}</button>
+      : phase === 'ready' ? <button type="button" className="button" onClick={() => convertAll(clean)}>{clean && !notice && <Icon name="eraser" />}{notice ? `Download and ${verb}` : joining ? 'Make one PDF' : one ? (clean ? (one.found?.count === 0 ? 'Clean anyway' : 'Clean') : 'Convert') : `${clean ? 'Clean' : 'Convert'} ${plural(todo, 'file')}`}</button>
         : phase === 'failed' ? <>
           {one ? <button type="button" className="button" onClick={() => picker.open(undefined, undefined, true)}>Choose another file</button> : <button type="button" className="button" onClick={() => convertAll(clean)}>Try again</button>}
           {one && /could not be loaded|connection/i.test(one.error) ? <button type="button" className="plain plain-wide" onClick={() => convertOne(one.id)}>Try again</button> : <button type="button" className="plain plain-wide" onClick={() => reopen(clean)}>Change and {verb} again</button>}
@@ -274,9 +280,9 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
 
   const start = clean
     ? <section><h2 className="group-title">What Clean removes</h2><div className="card">{TAKES.map(([n, t]) => <Fact key={n} name={n} text={t} />)}</div><p className="note">What the picture shows stays: faces, signs and screens. So do watermarks inside the pixels.</p></section>
-    : <section><h2 className="group-title">Quick start</h2><div className="card">
+    : <><Reminder /><section><h2 className="group-title">Quick start</h2><div className="card">
       {JOBS.map((s) => <button key={s.label} type="button" className="cell" onClick={() => picker.open(s.accept, s.to[1])}><span className="swap"><FileIcon family={s.from[0]} ext={s.from[1]} /><FileIcon family={s.to[0]} ext={s.to[1]} /></span><span className="cell-text">{s.label}</span><Icon name="next" size={18} /></button>)}
-    </div>{!wide && <p className="lock"><Icon name="lock" size={16} />Files stay on this phone</p>}</section>
+    </div>{!wide && <p className="lock"><Icon name="lock" size={16} />Files stay on this phone</p>}</section></>
 
   const edited = chosen ? [chosen] : jobs
   const pickAll = (id: string) => (chosen ? setTarget(chosen.id, id) : setAllTargets(id))
@@ -327,6 +333,7 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
       {wide && <fieldset className="side-scroll" disabled={working} data-off={working || undefined}>{inspector}</fieldset>}
       <div className="foot">
         {!wide && phase === 'ready' && (clean ? <CleanWay jobs={jobs} onChoose={() => setSheet('choose')} /> : <><Chips jobs={jobs} wide={false} onPick={setAllTargets} />{canJoin(jobs) && <JoinSwitch />}</>)}
+        {notice}
         {!wide && phase === 'ready' && !clean ? <div className="buttons">
           <button type="button" className="button button-second" disabled={!jobs.every((j) => j.to.id === jobs[0].to.id)} aria-haspopup="dialog" onClick={() => setSheet('options')}><Icon name="sliders" />Options</button>{foot}
         </div> : foot}

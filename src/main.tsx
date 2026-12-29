@@ -8,7 +8,9 @@ import { DropVeil, Work } from './ui/work'
 import { FormatsPage, SettingsPage } from './ui/settings-page'
 import { Toast } from './ui/toast'
 import { backGesture, tellBack } from './ui/back'
+import { FirstWarning } from './ui/downloads'
 import { count, countOpen } from './ui/count'
+import { topUp } from './saved'
 import { android, feel, isApp, receive, receiveShared, useStore } from './ui/store'
 
 const PLACES: [Place, string, IconName][] = [['convert', 'Convert', 'convert'], ['clean', 'Clean', 'eraser'], ['settings', 'Settings', 'gear']]
@@ -55,6 +57,7 @@ function App() {
       {place === 'formats' || place === 'favorites' ? <FormatsPage key={place} favorites={place === 'favorites'} /> : place === 'settings' ? <SettingsPage /> : <Work key={place} clean={place === 'clean'} wide={wide} />}
       <Toast />
       {!wide && <nav className="tab-bar" aria-label="Main">{PLACES.map((p) => link(p))}</nav>}
+      <FirstWarning wide={wide} />
       <DropVeil clean={place === 'clean'} />
       <FileShapes />
     </div>
@@ -93,4 +96,5 @@ if (import.meta.env.PROD && !android && 'serviceWorker' in navigator) {
     for (const url of new Set([location.pathname, ...loaded])) fetch(url).catch(() => {})
   }, { once: true })
   navigator.serviceWorker.register('./sw.js').catch(() => {})
+  void topUp()
 }

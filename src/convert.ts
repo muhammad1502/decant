@@ -1,8 +1,9 @@
 import { CLEANS_IN_PLACE, format, isClean, type Format } from './formats'
 import { run, warm } from './engines/pool'
-import { quickMediaFits, quickPair } from './engines/quick'
+import { quickMediaFits } from './engines/quick'
 import { quickImage } from './engines/quick-image'
 import { defaultsFor, type Settings } from './settings'
+import { missing, ready, type Part as Converter } from './saved'
 import type { Stage } from './engines/fetch'
 
 export interface Output { name: string; blob: Blob; format: Format }
@@ -39,17 +40,43 @@ async function drawSvg(file: Blob, width: number): Promise<Uint8Array> {
   } finally { URL.revokeObjectURL(url) }
 }
 
-/** Starts loading what a conversion needs as soon as it is known, so pressing Convert doesn't have to wait for it. */
-export function prepare(from: Format, to: Format, count = 1) {
+/** The picture Clean draws again, when a file can't be cleaned in place. */
+function redrawn(from: Format, s: Settings): [Format, Settings] {
+  const to = format(s.redrawTo !== 'same' ? s.redrawTo : ['jpg', 'png', 'webp', 'avif'].includes(from.id) ? from.id : from.id === 'heic' ? 'jpg' : 'png')
+  return [to, { ...defaultsFor(from, to), quality: Number(s.redrawQuality) || 95, smart: s.redrawQuality === 'smart', keepProfile: s.keepProfile, fingerprint: s.fingerprint }]
+}
+
+/** The converters this needs, beside what the browser does by itself. It follows the same steps as `convert`. */
+export function needs(from: Format, to: Format, s: Settings): Converter[] {
+  if (isClean(to)) return CLEANS_IN_PLACE.has(from.id) && !s.redraw ? [] : needs(from, ...redrawn(from, s))
+  const draw = (reader: string, writer: string): Converter[] => (quickImage(reader, writer, to.id === 'pdf' ? { ...s, effort: 6 } : s) ? [] : ['image'])
+  if (from.family === 'image') {
+    const own = from.id === 'gif' || from.id === 'apng'
+    if (to.family === 'video' || to.id === 'apng' || (from.id === 'apng' && ['gif', 'webp'].includes(to.id))) return own ? ['video'] : ['image', 'video']
+    const reader = from.engine === 'svg' || from.id === 'apng' ? 'PNG' : from.reader
+    const jpeg = to.id === 'pdf' && (['jpg', 'heic'].includes(from.id) || s.size !== 'quality')
+    const parts = draw(reader, to.family === 'image' ? to.writer : jpeg ? 'JPEG' : 'PNG')
+    if (from.id === 'apng') parts.push('video')
+    if (to.family !== 'image' && to.id !== 'pdf') parts.push('doc')
+    return parts
+  }
+  if (from.engine === 'pdf') return to.id === 'pdf' ? [] : to.family === 'image' ? draw('PNG', to.writer) : ['doc']
+  if (from.engine === 'doc') return to.family === 'image' ? ['doc', 'typeset', ...draw('PNG', to.writer)] : to.id === 'pdf' ? ['doc', 'typeset'] : ['doc']
+  if (from.engine === 'sheet' || from.engine === 'data') return to.family === 'data' ? [] : to.id === 'pdf' ? ['doc', 'typeset'] : ['doc']
+  if (from.engine === 'archive' || from.engine === 'font') return []
+  return quickMediaFits(from.id, to.id, s) ? [] : ['video']
+}
+
+/** Loads the converters a file needs as soon as that is known, so pressing Convert doesn't have to wait. It never downloads one that isn't saved. */
+export async function prepare(from: Format, to: Format, count = 1) {
   // On a connection that is counting bytes, wait until the person really asks.
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
-  const picture = from.family === 'image'
-  // The browser does these by itself, so there is nothing to download.
-  if (quickPair(from.id, to.id) || quickImage(from.reader, to.id === 'pdf' ? 'JPEG' : to.writer, defaultsFor(from, to))) return
-  if (from.engine === 'media' || from.engine === 'subs' || to.family === 'video' || to.id === 'apng') void import('./engines/media').then((m) => m.warmMedia())
-  else if (picture || to.family === 'image') warm('image', count)
-  const typeset = ['doc', 'sheet', 'data'].includes(from.engine) && (to.id === 'pdf' || to.family === 'image')
-  if (typeset || from.engine === 'doc' || (to.family === 'document' && to.id !== 'pdf' && (picture || ['pdf', 'sheet', 'data'].includes(from.engine)))) warm('doc', 1, typeset)
+  await ready
+  const parts = needs(from, to, defaultsFor(from, to))
+  if (missing(parts).length) return
+  if (parts.includes('video')) void import('./engines/media').then((m) => m.warmMedia())
+  else if (parts.includes('image')) warm('image', count)
+  if (parts.includes('doc')) warm('doc', 1, parts.includes('typeset'))
 }
 
 export async function convert(file: File, from: Format, to: Format, s: Settings, stage: Stage, signal: AbortSignal): Promise<Result> {
@@ -64,8 +91,8 @@ export async function convert(file: File, from: Format, to: Format, s: Settings,
       return { outputs: [{ name: s.rename ? name(file.name.split('.').pop()!.toLowerCase()) : file.name, blob: r.blob, format: from }], notes: r.notes }
     }
     // Drawn again by the picture engine. What was chosen to stay is written into the new file.
-    const target = format(s.redrawTo !== 'same' ? s.redrawTo : ['jpg', 'png', 'webp', 'avif'].includes(from.id) ? from.id : from.id === 'heic' ? 'jpg' : 'png')
-    const drawn = await convert(file, from, target, { ...defaultsFor(from, target), quality: Number(s.redrawQuality) || 95, smart: s.redrawQuality === 'smart', keepProfile: s.keepProfile, fingerprint: s.fingerprint }, stage, signal)
+    const [target, drawing] = redrawn(from, s)
+    const drawn = await convert(file, from, target, drawing, stage, signal)
     const r = await clean.carryOver(file, drawn.outputs[0].blob, s)
     return { outputs: [{ name: name(target.exts[0]), blob: new Blob([r.blob], { type: target.mime }), format: target }], notes: [...drawn.notes, ...r.notes] }
   }

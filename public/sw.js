@@ -32,7 +32,8 @@ async function dropOlder(cache, url) {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method === 'POST' && url.origin === location.origin && url.pathname.endsWith('/share')) { e.respondWith(receiveShare(e.request)); return }
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return
+  // src/saved.ts saves these itself.
+  if (e.request.method !== 'GET' || url.origin !== location.origin || e.request.headers.has('x-save')) return
   // Built files carry a hash in their name, so a saved copy never goes stale.
   const fixed = url.pathname.includes('/assets/')
   e.respondWith((async () => {

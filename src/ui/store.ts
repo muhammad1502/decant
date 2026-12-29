@@ -2,7 +2,8 @@ import { useLayoutEffect, useState } from 'preact/hooks'
 import { canConvert, candidates, cleanFor, defaultTarget, format, isClean, type Format } from '../formats'
 import type { Checked, MetaReport } from '../clean'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
-import { convert, prepare, type Output } from '../convert'
+import { convert, needs, prepare, type Output } from '../convert'
+import { agree, refresh, topUp } from '../saved'
 import { count, countOnce } from './count'
 
 export interface Job {
@@ -217,6 +218,9 @@ async function runJob(id: string) {
   const control = new AbortController()
   running.set(id, control)
   patch(id, { ...fresh, status: 'working', stage: 'Waiting' })
+  // Pressing the button is the answer to the notice above it.
+  const parts = needs(job.from, job.to, job.settings)
+  agree(parts, true)
   let shown = 0
   const began = performance.now(), pair = `${job.from.id}>${job.to.id}`
   try {
@@ -235,6 +239,8 @@ async function runJob(id: string) {
     count('time', job.to.family, performance.now() - began)
   } catch (e) {
     count(control.signal.aborted ? 'stopped' : 'failed', pair)
+    agree(parts, false)
+    void refresh()
     if (control.signal.aborted) patch(id, fresh)
     else patch(id, { status: 'error', progress: 0, stage: '', error: e instanceof Error ? e.message : String(e) })
   } finally { if (running.get(id) === control) running.delete(id) }
@@ -246,6 +252,7 @@ export async function convertAll(clean: boolean) {
   set({ problem: '', jobs: state.jobs.map((j) => (queue.includes(j.id) ? { ...j, ...fresh, status: 'working', stage: 'Waiting' } : j)) })
   await Promise.all(Array.from({ length: 4 }, async () => { for (let id; (id = queue.shift());) if (state.jobs.find((j) => j.id === id)?.status === 'working') await runJob(id) }))
   if (!clean) await joinAll()
+  void refresh().then(topUp)
 }
 async function joinAll() {
   const pdfs = jobsIn(false).filter((j) => j.status === 'done' && j.to.id === 'pdf')

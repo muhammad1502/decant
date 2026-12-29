@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|offline>. Build first.
+// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|offline|download>. Build first.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
@@ -12,9 +12,13 @@ const results = []
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); if (!ok) console.log('FAIL', name, detail) }
 const files = (...n) => n.map((f) => (f.includes('/') ? f : 'test/out/fixtures/' + f))
 const PHONE = { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true }
-async function open({ start, at = '', ...options } = {}) {
+/** Without the list of converters Decant asks nothing, as once all are saved. The download suite is `fresh`: there nothing is saved yet. */
+const noList = () => { const real = window.fetch; window.fetch = (u, o) => (String(u).endsWith('offline.json') ? Promise.reject(new TypeError('No list')) : real(u, o)) }
+const installedApp = () => { const real = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('standalone') ? { matches: true } : real(q)) }
+async function open({ start, fresh, at = '', ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true, ...options })
   if (start) await context.addInitScript(start)
+  if (!fresh) await context.addInitScript(noList)
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
   page.problems = []
@@ -404,7 +408,7 @@ const suites = {
     await convertOne(linked); await linked.waitForTimeout(200); check('inside another app nothing is offered', !(await card(linked).count()))
     const desk = await open(); await offer(desk, 'accepted'); await convertOne(desk); check('a computer gets no card', !(await card(desk).count()))
     await desk.goto(url + '#settings'); check('but can install from Settings', await desk.getByRole('button', { name: 'Install Decant' }).isVisible())
-    const installed = await open({ ...PHONE, start: () => { const real = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('standalone') ? { matches: true } : real(q)) } })
+    const installed = await open({ ...PHONE, start: installedApp })
     // Some phones give an installed page a height that is too tall.
     await installed.evaluate(() => { const s = [...document.styleSheets].at(-1); s.insertRule('.app { height: calc(100dvh + 90px) }', s.cssRules.length) })
     for (const tab of ['clean', 'settings', 'convert']) { await installed.evaluate((tab) => { location.hash = tab }, tab); await installed.waitForTimeout(150); check(`installed: the tabs stay on the screen in ${tab}`, await installed.evaluate(() => document.querySelector('.tab-bar').getBoundingClientRect().bottom === innerHeight)) }
@@ -417,6 +421,67 @@ const suites = {
     await page.context().setOffline(true); await again(page)
     await add(page, 'jpg.jpg', 'docx.docx', 'mp3.mp3', 'wav.wav'); await run(page)
     check('opens and converts with no network after one visit', (await states(page)).join() === 'done,done,done,done', await page.locator('.file').allTextContents())
+  },
+  async download() {
+    const row = (page, name) => page.locator('.converter', { hasText: name })
+    const asset = (page) => { const l = []; page.context().on('request', (r) => { if (/\.(wasm|ttf)$/.test(r.url())) l.push(r.url().split('/').pop()) }); return l }
+    const settings = async (page) => { await page.evaluate(() => { location.hash = 'settings' }); await page.waitForSelector('.converter') }
+    const shot = (page, name) => page.screenshot({ path: `test/out/download-${name}.png` })
+    const slow = async (page, rate) => { const c = await page.context().newCDPSession(page); await c.send('Network.enable'); await c.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: rate, uploadThroughput: rate }); return c }
+
+    // The installed app, from its first open to working with no network.
+    const app = await open({ ...PHONE, fresh: true, start: installedApp })
+    const sheet = app.locator('dialog[data-firm]')
+    await sheet.waitFor(); await app.waitForTimeout(500); check('the warning fits the phone', (await sheet.boundingBox()).width <= 402); await audit(app, 'first warning', 40); await shot(app, 'warning')
+    await app.mouse.click(200, 60); await app.waitForTimeout(500); check('a tap outside does not close the warning', await sheet.isVisible())
+    await sheet.getByRole('button', { name: 'Not now' }).tap(); await app.waitForTimeout(500); check('Not now closes it', !(await sheet.count()))
+    check('and the reminder is there', await app.locator('.reminder').isVisible()); await audit(app, 'reminder', 40); await shot(app, 'reminder')
+    await again(app); await app.locator('.reminder').waitFor(); await app.waitForTimeout(300); check('the warning shows only once, the reminder stays', !(await sheet.count()))
+
+    const got = asset(app)
+    await add(app, 'psd.psd'); await app.waitForTimeout(1500)
+    check('a file that needs a converter says so', /needs a 5 MB download/.test(await app.locator('.needs').textContent())); check('and nothing downloads by itself', !got.length, got.join()); await audit(app, 'file notice', 40); await shot(app, 'notice')
+    await run(app); check('Download and convert does both', (await phase(app)) === 'done' && got.some((f) => f.startsWith('magick')), got.join())
+    await app.getByRole('button', { name: 'Clear' }).tap(); await app.waitForTimeout(1500); await add(app, 'dds.dds'); check('the second file needs no notice', !(await app.locator('.needs').count())); await app.waitForTimeout(1500); await shot(app, 'second'); check('and its picture shows', await app.locator('.preview img').count())
+    await app.getByRole('button', { name: 'Clear' }).tap(); await app.waitForTimeout(300)
+    await add(app, 'jpg.jpg'); check('what the browser does by itself needs no notice', !(await app.locator('.needs').count())); await app.getByRole('button', { name: 'Clear' }).tap(); await app.waitForTimeout(8500)
+
+    await settings(app); check('Settings shows what is saved', (await row(app, 'Photos').textContent()).includes('Saved') && (await row(app, 'Documents').textContent()).includes('26 MB'), await app.locator('.converter').allTextContents())
+    await audit(app, 'some saved', 40)
+    const net = await slow(app, 12e6)
+    await app.getByRole('button', { name: /^Download the rest, 35 MB/ }).tap(); await app.waitForTimeout(1500)
+    check('the row shows how far it is', /\d+ of 26 MB/.test(await row(app, 'Documents').textContent()) && (await row(app, 'Video').textContent()).includes('Waiting'), await app.locator('.converter').allTextContents()); await audit(app, 'downloading', 40); await shot(app, 'progress')
+    await row(app, 'Documents').getByRole('button').tap(); await app.waitForTimeout(500); check('Stop stops it', (await row(app, 'Documents').textContent()).includes('Download') && !(await row(app, 'Video').textContent()).includes('Waiting'), await app.locator('.converter').allTextContents())
+    const before = got.length; await app.waitForTimeout(800); check('and nothing goes on after it', got.length === before)
+    await app.getByRole('button', { name: /^Download the rest/ }).tap(); await app.waitForTimeout(300); await net.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await app.locator('small.bad').waitFor(); check('a lost connection is said', (await app.locator('small.bad').textContent()) === 'Download stopped', await app.locator('.converter').allTextContents()); await audit(app, 'connection lost', 40); await shot(app, 'lost')
+    await net.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+    await app.getByRole('button', { name: /^Download the rest/ }).tap(); await app.getByText('Everything works offline.').waitFor({ timeout: 90000 }); check('the rest is saved', (await app.locator('.converter-saved').count()) === 3); await audit(app, 'all saved', 40); await shot(app, 'saved')
+    await app.context().setOffline(true); await again(app); await app.evaluate(() => { location.hash = 'convert' }); await app.waitForTimeout(500); check('no reminder once all is saved', !(await app.locator('.reminder').count()))
+    const offline = ['psd.psd', 'docx.docx', 'avi.avi', 'pdf.pdf', 'csv.csv', 'ttf.ttf', 'zip.zip']
+    await add(app, ...offline); await run(app); check('kinds never used before convert with no network', (await states(app)).every((s) => s === 'done'), await app.locator('.file').allTextContents())
+    await app.context().setOffline(false)
+    await settings(app); await app.getByRole('button', { name: 'Remove saved converters' }).tap(); await app.getByRole('button', { name: 'Remove converters', exact: true }).tap(); await app.waitForTimeout(900); check('Remove brings the buttons back', (await app.getByRole('button', { name: /^Download all, 40 MB/ }).count()) === 1)
+
+    // Only one kind, and one that arrived by being used.
+    const part = await open({ fresh: true, at: '#settings' }); await part.waitForFunction(() => navigator.serviceWorker.controller)
+    await row(part, 'Video').getByRole('button').click(); await row(part, 'Video').locator('.converter-saved').waitFor({ timeout: 60000 }); await part.evaluate(() => { location.hash = 'convert' })
+    await add(part, 'psd.psd'); await run(part); await part.waitForTimeout(4000); await part.context().setOffline(true); await again(part)
+    await add(part, 'avi.avi', 'dds.dds'); check('saved converters ask nothing', !(await part.locator('.needs').count())); await run(part); check('each works alone with no network', (await states(part)).every((s) => s === 'done'), await part.locator('.file').allTextContents())
+    await part.context().setOffline(false)
+
+    // A browser tab, and a computer.
+    const tab = await open({ fresh: true }), used = asset(tab); await tab.locator('.reminder').waitFor(); check('a browser tab gets the reminder and no warning', !(await tab.locator('dialog[open]').count())); await audit(tab, 'tab'); await shot(tab, 'tab')
+    await add(tab, 'docx.docx', 'jpg.jpg'); await tab.waitForTimeout(800); check('several files share one notice', /needs a \d+ MB download/.test(await tab.locator('.needs').textContent()) && !used.length, used.join()); await shot(tab, 'many')
+    await tab.evaluate(() => { location.hash = 'clean' }); await tab.waitForTimeout(300); await add(tab, 'test/out/clean/meta.jpg'); check('cleaning a JPG needs nothing', !(await tab.locator('.needs').count()) && !used.length, used.join())
+    const plain = await open({ fresh: true }), took = asset(plain); await plain.locator('.reminder').waitFor()
+    await add(plain, 'jpg.jpg', 'png.png', 'csv.csv', 'ttf.ttf', 'zip.zip', 'mp3.mp3', 'wav.wav', 'mp4.mp4', 'mov.mov', 'json.json'); check('plain files need no notice', !(await plain.locator('.needs').count()), await plain.locator('.file').allTextContents())
+    await run(plain); check('and download no converter', !took.some((f) => /^(magick|pandoc|typst|ffmpeg|multicore)/.test(f)) && (await states(plain)).every((s) => s === 'done'), took.join() + (await states(plain)))
+    const full = await open({ fresh: true, at: '#settings', start: () => { Cache.prototype.put = () => Promise.reject(new DOMException('', 'QuotaExceededError')) } })
+    await full.getByRole('button', { name: /^Download all/ }).click(); await full.locator('small.bad').waitFor(); check('a full device is said', (await full.locator('small.bad').textContent()) === 'Not enough space on this device')
+    const wide = await open({ fresh: true, start: installedApp }); await wide.locator('dialog[data-firm]').waitFor(); await wide.waitForTimeout(400); await audit(wide, 'first warning, wide'); await shot(wide, 'warning-wide')
+    await wide.keyboard.press('Escape'); await wide.waitForTimeout(400); check('Escape means Not now', !(await wide.locator('dialog[open]').count()) && (await wide.locator('.reminder').count()))
+    for (const p of [app, part]) p.problems = p.problems.filter((p) => !/ERR_INTERNET_DISCONNECTED/.test(p))
+    for (const p of [app, part, tab, plain, full, wide]) quiet(p)
   },
 }
 await suites[only]().catch((e) => check(`${only} ran to the end`, false, e.message.slice(0, 600) + (e.stack.match(/ui\.mjs:\d+/g) ?? []).join(' ')))

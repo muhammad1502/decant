@@ -149,6 +149,17 @@ button.cell:active, a.cell:active, .file-main:active { background: var(--fill); 
 .install .icon-button { margin-left: -6px; color: var(--text-2); }
 .steps { margin: 0; padding: 0; list-style: none; }
 .steps b { font-weight: 600; color: var(--tint); }
+.reminder { flex: none; display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 12px 12px 12px 14px; }
+.reminder b, .needs b { font-weight: 500; }
+.side .card.reminder { flex-direction: column; align-items: stretch; margin-bottom: 0; padding: 14px; border-radius: 16px; background: var(--page); }
+.reminder .small-button { text-align: center; }
+.needs { display: grid; gap: 1px; }
+.needs small { font-size: 14px; color: var(--text-2); }
+.converter { flex-wrap: wrap; min-height: 64px; }
+.converter .bar { flex: 1 0 100%; }
+.converter small.bad { color: var(--error); }
+.converter-saved { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; color: var(--tint); }
+.converter-all { margin-top: 12px; }
 .note { margin: 10px 14px 0; font-size: 14px; color: var(--text-2); }
 .note.bad { color: var(--error); }
 .lock { display: flex; align-items: center; gap: 8px; margin: 12px 14px 0; font-size: 14px; color: var(--text-2); }
@@ -324,6 +335,12 @@ input[type='color']::-webkit-color-swatch { border: 1.5px solid var(--fill-2); b
 .sheet-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px max(20px, var(--bottom)); }
 .sheet-scroll > .card, .sheet-scroll > section:not(:first-child) > .card:first-child, .sheet-scroll > .button { margin-top: 12px; }
 .sheet-scroll > .button { margin-top: 16px; }
+.firm-title { flex: none; padding: 26px 20px 4px; font-size: 22px; font-weight: 600; line-height: 1.3; }
+.sheet[data-firm] .sheet-scroll { padding: 4px 20px max(20px, var(--bottom)); }
+.sheet[data-firm] p { color: var(--text-2); }
+.sheet[data-firm] .firm-more { margin-top: 12px; font-size: 14px; }
+.firm-buttons { display: flex; flex-direction: row-reverse; gap: 10px; margin-top: 18px; }
+.firm-buttons .button-second { flex: none; width: auto; }
 
 .menu { position: fixed; z-index: 30; display: flex; flex-direction: column; width: 340px; border-radius: 18px; overflow-y: auto; overscroll-behavior: contain; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--shadow); animation: grow 0.16s var(--ease); }
 .menu .search { position: sticky; top: 8px; z-index: 1; margin: 8px 8px 0; }
@@ -368,6 +385,8 @@ input[type='color']::-webkit-color-swatch { border: 1.5px solid var(--fill-2); b
   /* The count sits in the middle, whatever is beside it. */
   .files-bar h1 { position: absolute; left: 25%; right: 25%; text-align: center; }
   .sheet .button { flex: none; }
+  .firm-buttons { flex-direction: column; }
+  .firm-buttons .button-second { width: 100%; }
   .cell { min-height: 56px; }
   input[type='range'] { height: 44px; }
 }
@@ -375,6 +394,7 @@ input[type='color']::-webkit-color-swatch { border: 1.5px solid var(--fill-2); b
 
 /* ---- Tablet and desktop: the files on the left, what to do with them on the right ---- */
 @media (min-width: 735px) {
+  .sheet[data-firm] { width: 460px; }
   .app { display: grid; grid-template: 60px minmax(0, 1fr) / minmax(0, 1fr) minmax(320px, 360px); height: 100vh; height: 100dvh; }
   .top { grid-column: 1 / -1; position: relative; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 17px; font-weight: 650; }

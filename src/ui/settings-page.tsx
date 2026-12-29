@@ -1,13 +1,13 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { FAMILIES, FORMATS, format, targetsFor, type Family } from '../formats'
 import { counted } from './count'
+import { Converters } from './downloads'
 import { FileIcon } from './file-icon'
 import { InstallRow } from './install'
 import { chooseTheme, Icon, savedTheme, Tabs, useWide, type Theme } from './parts'
 import { find, Search } from './picker'
-import { Sheet } from './sheet'
-import { android, bytes, toast, toggleFavourite, useStore } from './store'
+import { android, toggleFavourite, useStore } from './store'
 import { short } from './words'
 
 const REPO = 'https://github.com/muhammad1502/decant'
@@ -15,26 +15,10 @@ const REPO = 'https://github.com/muhammad1502/decant'
 const Group = ({ title, children }: { title: string; children: ComponentChildren }) => <section><h2 className="group-title">{title}</h2>{children}</section>
 const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => <div className="cell cell-fact"><span className="cell-text"><b>{name}</b><small>{children}</small></span></div>
 
-/** The converters the service worker kept, which are most of what Decant stores. The page itself stays, so it still opens offline. */
-async function saved(remove = false) {
-  if (!('caches' in window) || !(await caches.has('decant-1'))) return 0
-  const cache = await caches.open('decant-1')
-  let size = 0
-  for (const req of await cache.keys()) {
-    if (!/\.(wasm|ttf)$/.test(new URL(req.url).pathname)) continue
-    if (remove) await cache.delete(req)
-    else size += (await (await cache.match(req))!.blob()).size
-  }
-  return size
-}
-
 export function SettingsPage() {
   const { favourites } = useStore()
   const [theme, setTheme] = useState(savedTheme)
-  const [size, setSize] = useState<number>()
-  const [asking, setAsking] = useState(false)
   const wide = useWide()
-  useEffect(() => { if (!android) saved().then(setSize, () => setSize(0)) }, [])
   return (
     <main className="page" id="main">
       <h1 className="title">Settings</h1>
@@ -44,10 +28,7 @@ export function SettingsPage() {
         <a className="cell cell-row" href="#favorites"><span>Favorites</span><span className="cell-value">{favourites.length ? favourites.slice(0, 3).map((id) => format(id)).filter(Boolean).map(short).join(', ') : 'None'}<Icon name="next" size={18} /></span></a>
       </div></Group>
       <InstallRow wide={wide} />
-      {!android && <Group title="Storage"><div className="card">
-        <div className="cell cell-row"><span>Saved converters</span><span className="cell-value">{size === undefined ? '' : size ? bytes(size) : 'None'}</span></div>
-        {!!size && <button type="button" className="cell cell-row bad" aria-haspopup="dialog" onClick={() => setAsking(true)}>Remove saved converters</button>}
-      </div></Group>}
+      {!android && <Converters wide={wide} />}
       <Group title="Privacy"><div className="card">
         <Fact name="Files stay on this device">{android ? 'Decant has no internet permission, so Android itself keeps your files on this phone.' : 'They are converted here and never uploaded. ' + (counted ? 'The page can only reach its own server and Cloudflare’s visit counter.' : 'The page refuses any connection to another server.')}</Fact>
         {counted ? <Fact name="Usage counts">Visits, page speed and which formats and options are used are counted as totals, without cookies or accounts. Your files and their names are never sent.</Fact>
@@ -60,10 +41,6 @@ export function SettingsPage() {
         <a className="cell cell-row" href={REPO} target="_blank" rel="noopener noreferrer"><span>Source code<span className="visually-hidden">, opens in a new tab</span></span><span className="cell-value"><Icon name="next" size={18} /></span></a>
         <a className="cell cell-row" href={`${REPO}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer"><span>Free software, GPL license<span className="visually-hidden">, opens in a new tab</span></span><span className="cell-value"><Icon name="next" size={18} /></span></a>
       </div></Group>
-      {asking && <Sheet title={`Remove ${bytes(size!)}?`} done="Cancel" onClose={() => setAsking(false)}>{(leave) => <>
-        <p className="note">Decant downloads each converter again the next time you need it. Your files and favorites are not touched.</p>
-        <button type="button" className="button" onClick={async () => { await saved(true); setSize(0); toast('Converters removed'); leave() }}>Remove converters</button>
-      </>}</Sheet>}
     </main>
   )
 }
