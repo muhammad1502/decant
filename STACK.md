@@ -7,7 +7,7 @@ Every number here was measured on December 29, 2026 with the scripts in `test/`,
 | Part | Before | Now | Effect |
 |---|---|---|---|
 | Interface library | React 19 | Preact 11 | Main script 127 kB to 50 kB, compressed |
-| Styles | 12.5 kB | 6.8 kB, compressed | One plain file, no motion library |
+| Styles | 12.5 kB | 6.7 kB, compressed | One plain file, no motion library |
 | Interface fonts | Two web fonts, 88 kB | The font of the device | Nothing to download |
 | JPG, PNG and WebP | ImageMagick | The browser's own codecs, where the result is the same kind of picture | No 16 MB engine, 2 to 4 times faster |
 | Common video and sound | FFmpeg | Mediabunny with WebCodecs, where the browser can | No 33 MB engine |

@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isClean, popular, targetsFor, type Family } from '../formats'
 import { needs } from '../convert'
 import { missing } from '../saved'
@@ -206,18 +206,25 @@ function FileSheet({ job, count, onClose }: { job: Job; count: number; onClose: 
 
 const JoinSwitch = () => { const { join } = useStore(); return <label className="row join"><span className="row-label">Put all in one PDF</span><input type="checkbox" role="switch" className="switch" checked={join} onChange={(e) => setJoin(e.currentTarget.checked)} /></label> }
 
-/** What is happening, how far it is, and the way to stop it. */
-function Working({ jobs, clean }: { jobs: Job[]; clean: boolean }) {
+/** The main button as its own progress, and the way to stop it. `children` is what stood above the button, dimmed so that nothing moves. */
+function Working({ jobs, clean, children }: { jobs: Job[]; clean: boolean; children?: ComponentChildren }) {
   const { done, part } = progressOf(jobs), one = jobs.length === 1
   const now = doing(jobs.find((j) => j.status === 'working' && j.stage !== 'Waiting') ?? jobs[0])
   const loading = one || !done ? now.loading : undefined
   const at = loading ?? (one && !now.loading ? Math.max(0, (part - 0.3) / 0.7) : part)
   const text = one || loading !== undefined ? now.text : `${done} of ${jobs.length} done`
+  const percent = Math.round(at * 100)
+  const lacking = missing(jobs.flatMap((j) => needs(j.from, j.to, j.settings))).length > 0
+  const words = loading !== undefined ? `${lacking ? 'Downloading' : 'Getting ready'}, ${percent}%` : one ? `${clean ? 'Cleaning' : 'Converting'}, ${percent}%` : text
+  const stop = <button type="button" className="button button-second" data-stop="" onClick={() => stopAll(clean)}>Stop</button>
+  const first = loading !== undefined && <p className="note late">Only the first time. After that it works offline.</p>
+  // The dark words lie below and the light ones are uncovered with the color, so both stay readable.
+  const bar = <div className="progress" role="progressbar" aria-label={text} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+    <span>{words}</span><span className="progress-done" aria-hidden="true" style={`clip-path:inset(0 ${100 - at * 100}% 0 0)`}>{words}</span>
+  </div>
   return <>
-    <div className="line" role="status"><b>{text}</b><span aria-hidden="true">{Math.round(at * 100)}%</span></div>
-    <div className="bar bar-large" role="progressbar" aria-label={text} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at * 100)}><i style={`width:${at * 100}%`} /></div>
-    {loading !== undefined && <p className="note late">Only the first time. After that it works offline.</p>}
-    <button type="button" className="button button-second" onClick={() => stopAll(clean)}>Stop</button>
+    <span className="visually-hidden" role="status">{text}</span>
+    {children ? <><div className="foot-top"><fieldset disabled>{children}</fieldset>{first}</div><div className="buttons">{stop}{bar}</div></> : <>{first}{stop}{bar}</>}
   </>
 }
 
@@ -247,24 +254,34 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
   const was = useRef(phase)
   useEffect(() => { if (was.current === 'working' && (phase === 'done' || phase === 'failed')) feel(phase === 'done' ? 'good' : 'bad'); was.current = phase }, [phase])
   useEffect(() => { if (!chosen && open) setOpen(undefined) }, [chosen])
+  // The pressed button is replaced, so the focus moves on to what took its place.
+  const footer = useRef<HTMLDivElement>(null)
+  const inFoot = !!footer.current?.contains(document.activeElement)
+  useLayoutEffect(() => {
+    const el = footer.current
+    if (inFoot && el && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[data-stop]') ?? [...el.querySelectorAll<HTMLElement>('.button')].at(-1))?.focus({ preventScroll: true })
+  }, [phase])
 
   const before = good.reduce((n, j) => n + j.file.size, 0), after = joined && !clean ? joined.blob.size : sizeOf(good)
   const save = () => (isAndroidApp && clean && outputs.length > 1 ? saveEach(outputs) : saveOutputs(outputs, 'Decant'))
   const gone = removedFrom(good)
 
+  // The main button is always the last thing in the footer, so it keeps its place from the first press to the saved file.
+  const choices = <><Chips jobs={jobs} wide={false} onPick={setAllTargets} />{canJoin(jobs) && <JoinSwitch />}</>
+  const again = <button type="button" className="button button-second" onClick={() => reopen(clean)}>Change and {verb} again</button>
   const foot = phase === 'start' ? (wide ? <p className="lock"><Icon name="lock" size={16} />Files stay on this device</p> : <button type="button" className="button" onClick={() => picker.open()}><Icon name="plus" />{clean ? 'Add photos or videos' : 'Add files'}</button>)
-    : working ? <Working jobs={jobs} clean={clean} />
+    : working ? <Working jobs={jobs} clean={clean}>{!wide && !clean && choices}</Working>
       : phase === 'ready' ? <button type="button" className="button" onClick={() => convertAll(clean)}>{clean && !notice && <Icon name="eraser" />}{notice ? `Download and ${verb}` : joining ? 'Make one PDF' : one ? (clean ? (one.found?.count === 0 ? 'Clean anyway' : 'Clean') : 'Convert') : `${clean ? 'Clean' : 'Convert'} ${plural(todo, 'file')}`}</button>
         : phase === 'failed' ? <>
+          {one && /could not be loaded|connection/i.test(one.error) ? <button type="button" className="button button-second" onClick={() => convertOne(one.id)}>Try again</button> : again}
           {one ? <button type="button" className="button" onClick={() => picker.open(undefined, undefined, true)}>Choose another file</button> : <button type="button" className="button" onClick={() => convertAll(clean)}>Try again</button>}
-          {one && /could not be loaded|connection/i.test(one.error) ? <button type="button" className="plain plain-wide" onClick={() => convertOne(one.id)}>Try again</button> : <button type="button" className="plain plain-wide" onClick={() => reopen(clean)}>Change and {verb} again</button>}
         </> : <>
           {!wide && !one && <div className="line"><b>{failed ? `${done} of ${jobs.length} done` : clean ? `${plural(done, 'file')} clean` : joined ? 'Joined in one PDF' : `${plural(done, 'file')} done`}</b><span>{clean ? `${plural(gone, 'detail')} removed` : `${bytes(after)}, ${change(before, after)}`}</span></div>}
+          {again}
           <div className="buttons">
             {!wide && canShare(outputs) && <button type="button" className="button button-second" onClick={() => shareOutputs(outputs)}><Icon name="share" />Share</button>}
-            <button type="button" className="button" onClick={save}><Icon name="down" />Save{outputs.length > 1 ? ` ${outputs.length} files` : ''}</button>
+            <button type="button" className="button" onClick={(e) => { if (e.detail < 2) save() }}><Icon name="down" />Save{outputs.length > 1 ? ` ${outputs.length} files` : ''}</button>
           </div>
-          <button type="button" className="plain plain-wide" onClick={() => reopen(clean)}>Change and {verb} again</button>
         </>
 
   const files = one
@@ -331,14 +348,14 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
     </main>
     <aside className="side" aria-label={wide ? 'Settings' : 'Actions'}>
       {wide && <fieldset className="side-scroll" disabled={working} data-off={working || undefined}>{inspector}</fieldset>}
-      <div className="foot">
-        {!wide && phase === 'ready' && (clean ? <CleanWay jobs={jobs} onChoose={() => setSheet('choose')} /> : <><Chips jobs={jobs} wide={false} onPick={setAllTargets} />{canJoin(jobs) && <JoinSwitch />}</>)}
+      <div className="foot" ref={footer}>
+        {!wide && phase === 'ready' && (clean ? <CleanWay jobs={jobs} onChoose={() => setSheet('choose')} /> : choices)}
+        {wide && chosen && !working && (chosen.status === 'done' && <button type="button" className="plain plain-wide" onClick={() => saveOutputs(chosen.outputs, chosen.file.name)}>Save only this file</button>)}
+        {wide && chosen && !working && <button type="button" className="plain plain-wide" onClick={() => removeJob(chosen.id)}>Remove from list</button>}
         {notice}
         {!wide && phase === 'ready' && !clean ? <div className="buttons">
           <button type="button" className="button button-second" disabled={!jobs.every((j) => j.to.id === jobs[0].to.id)} aria-haspopup="dialog" onClick={() => setSheet('options')}><Icon name="sliders" />Options</button>{foot}
         </div> : foot}
-        {wide && chosen && !working && (chosen.status === 'done' && <button type="button" className="plain plain-wide" onClick={() => saveOutputs(chosen.outputs, chosen.file.name)}>Save only this file</button>)}
-        {wide && chosen && !working && <button type="button" className="plain plain-wide" onClick={() => removeJob(chosen.id)}>Remove from list</button>}
       </div>
     </aside>
     <span className="visually-hidden" role="status">{phase === 'done' ? `Done. ${done} of ${count} ready.` : working && !one ? `${Math.round(part * 4) * 25}%` : ''}</span>

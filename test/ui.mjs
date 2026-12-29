@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|offline|download>. Build first.
+// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|motion|offline|download>. Build first.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
@@ -254,6 +254,44 @@ const suites = {
       check('dropped files are added', (await names(page)).includes('dropped.png'), await names(page)); quiet(page)
     }
     await Promise.all([settings(a), locks(b), trouble(c)])
+  },
+
+  // The five movements: where things stand, what has the focus, and that reduced motion stops them.
+  async motion() {
+    const box = (page, s) => page.evaluate((s) => { const r = [...document.querySelectorAll(s)].at(-1)?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round).join() }, s)
+    const slow = () => { const real = window.Worker; window.Worker = class extends real { postMessage(...a) { setTimeout(() => super.postMessage(...a), 700) } }; const read = Blob.prototype.arrayBuffer; Blob.prototype.arrayBuffer = async function () { await new Promise((r) => setTimeout(r, 500)); return read.call(this) } }
+    for (const [name, options, at] of [['phone', PHONE, ''], ['small phone', { ...PHONE, viewport: { width: 320, height: 640 } }, ''], ['phone, clean', PHONE, '#clean'], ['computer', {}, ''], ['tablet', { viewport: { width: 768, height: 1024 } }, '']]) {
+      const page = await open({ ...options, at, start: slow }), foot = '.app > .side .foot '
+      await add(page, at ? 'test/out/clean/meta.jpg' : 'jpg.jpg'); if (!at) await chip(page, 'WEBP').click(); await page.waitForTimeout(2500)
+      const ready = await box(page, foot + '.button'), top = await box(page, '.app > .side .foot')
+      await main(page).focus(); await page.keyboard.press('Enter'); await page.locator('.progress').waitFor(); await page.waitForTimeout(200)
+      check(`${name}: the progress stands where the button was`, (await box(page, '.progress')) === ready, `${ready} ${await box(page, '.progress')}`)
+      if (options.isMobile) check(`${name}: the footer keeps its height`, Math.abs(+(await box(page, '.app > .side .foot')).split(',')[3] - +top.split(',')[3]) <= 3, `${top} ${await box(page, '.app > .side .foot')}`)
+      check(`${name}: the focus goes to Stop`, (await page.evaluate(() => document.activeElement.textContent)) === 'Stop')
+      check(`${name}: the progress has a value and words`, /^\d+$/.test(await page.locator('.progress').getAttribute('aria-valuenow')) && /, \d+%$/.test(await page.locator('.progress > span').first().textContent()), await page.locator('.progress').innerHTML())
+      await audit(page, `${name}, converting`); await page.screenshot({ path: `test/out/motion-${name.replace(/\W+/g, "-")}.png` })
+      await page.waitForSelector('main[data-phase=done]', { timeout: 60000 }); await page.waitForTimeout(300)
+      const [x, y, w, h] = (await box(page, foot + '.button')).split(',').map(Number), [a, b, c, d] = ready.split(',').map(Number)
+      check(`${name}: Save stands there too`, Math.abs(y - b) <= 1 && h === d && Math.abs(x + w - a - c) <= 1, `${ready} ${[x, y, w, h]}`)
+      check(`${name}: the focus goes to Save`, /^Save/.test(await page.evaluate(() => document.activeElement.textContent)))
+      await page.waitForFunction(() => { const c = document.querySelector('.preview-stage > .compare'); return !c || getComputedStyle(c).opacity === '1' }); check(`${name}: the picture is shown`, await page.locator('.preview-stage .compare').count())
+      let saved = 0; page.on('download', () => saved++); await main(page).dblclick(); await page.waitForTimeout(500); check(`${name}: a double press saves once`, saved === 1, saved)
+      quiet(page)
+    }
+    const page = await open(PHONE), pill = () => box(page, '.tab-pill'), first = await pill()
+    await page.locator('.tab-bar a', { hasText: 'Clean' }).tap(); await page.waitForTimeout(100); const between = await pill(); await page.waitForTimeout(400); const second = await pill(), x = (s) => +s.split(',')[0]
+    check('the tab pill slides', x(first) < x(between) && x(between) < x(second) && x(second) === 134, [first, between, second].join(' '))
+    const wide = await open(); const seg = () => box(wide, '.segment .tabs-pill'), on = () => box(wide, '.segment [aria-current]')
+    check('the top pill is under the chosen place', (await seg()) === (await on())); await wide.locator('.segment a', { hasText: 'Clean' }).click(); await wide.waitForTimeout(450); check('and follows it', (await seg()) === (await on()), `${await seg()} ${await on()}`)
+    await wide.locator('header a[href="#settings"]').click(); await wide.waitForTimeout(100); check('and is gone in Settings', !(await wide.locator('.segment .tabs-pill').isVisible())); await wide.locator('.segment a', { hasText: 'Convert' }).click()
+    await add(wide, 'jpg.jpg', 'png.png'); const all = wide.getByRole('button', { name: /^All \d+ formats/ }); await all.click()
+    const from = await wide.evaluate(() => { const m = document.querySelector('.menu'), b = document.querySelector('.menu').previousElementSibling.querySelector('[aria-haspopup]').getBoundingClientRect(); return Math.abs(parseFloat(getComputedStyle(m).transformOrigin.split(' ')[1]) + parseFloat(m.style.top) - (b.top + b.height / 2)) })
+    check('the menu grows from its button', from < 1, from); await wide.keyboard.press('Escape'); await wide.waitForTimeout(250); check('Escape closes it, and the button has the focus', !(await wide.locator('.menu').count()) && await all.evaluate((e) => e === document.activeElement))
+    await chip(wide, 'WEBP').click(); await showAll(wide)
+    const knob = wide.getByRole('switch').first(), size = () => knob.evaluate((e) => getComputedStyle(e, '::after').width); await knob.scrollIntoViewIfNeeded(); const r = await knob.boundingBox(); await wide.mouse.move(r.x + 26, r.y + 16); await wide.mouse.down(); await wide.waitForTimeout(250); const held = await size(); await wide.mouse.up(); await wide.waitForTimeout(400)
+    check('a held switch gets wider, then round again', held === '32px' && (await size()) === '26px', `${held} ${await size()}`)
+    const calm = await open({ ...PHONE, reducedMotion: 'reduce' }); await calm.locator('.tab-bar a', { hasText: 'Settings' }).tap(); await calm.waitForTimeout(40); check('with reduced motion the pill is there at once', x(await box(calm, '.tab-pill')) === 268, await box(calm, '.tab-pill'))
+    for (const p of [page, wide, calm]) quiet(p)
   },
 
   async clean() {

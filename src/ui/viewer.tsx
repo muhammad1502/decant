@@ -188,7 +188,7 @@ export function Viewer({ before, after, alt, page, loading, onCloser, onShape, c
       if (main) { shape.current = ratio; onShape?.(ratio) }
       settle()
       box.current!.removeAttribute('data-settle')
-    }} />
+    }} onError={() => main && onShape?.(4 / 3)} />
   )
   return (
     <div className="compare" ref={box} data-page={page || undefined} data-zoomed={scale > 1 || undefined} {...hand}>

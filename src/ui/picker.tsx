@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { FAMILIES, REASONS, type Format } from '../formats'
 import { FileIcon } from './file-icon'
 import { Icon } from './parts'
+import { calm } from './spring'
 import { tellBack } from './back'
 import { Sheet } from './sheet'
 import { useStore } from './store'
@@ -68,24 +69,30 @@ function FormatList({ formats, popular, value, onPick }: Props) {
 /** A sheet on a phone. On a wide screen, a list beside the button that opened it. */
 export function FormatPicker({ wide, onClose, ...list }: Props & { wide: boolean; onClose: () => void }) {
   if (!wide) return <Sheet title="Convert to" tall onClose={onClose}>{(leave) => <FormatList {...list} onPick={(id) => { list.onPick(id); leave() }} />}</Sheet>
-  return <Popover onClose={onClose}><FormatList {...list} onPick={(id) => { list.onPick(id); onClose() }} /></Popover>
+  return <Popover onClose={onClose}>{(leave) => <FormatList {...list} onPick={(id) => { list.onPick(id); leave() }} />}</Popover>
 }
 
-function Popover({ onClose, children }: { onClose: () => void; children: ComponentChildren }) {
+function Popover({ onClose, children }: { onClose: () => void; children: (leave: () => void) => ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null)
+  const leave = () => {
+    const el = box.current
+    if (!el || el.inert) return
+    el.inert = true
+    setTimeout(onClose, calm() ? 0 : 100)
+  }
   useLayoutEffect(() => {
     const el = box.current!, opener = document.activeElement as HTMLElement | null
-    const a = el.previousElementSibling!.getBoundingClientRect()
+    const a = el.previousElementSibling!.getBoundingClientRect(), from = (el.previousElementSibling!.contains(opener) ? opener! : el.previousElementSibling!).getBoundingClientRect()
     const height = Math.min(560, innerHeight - 24), top = Math.max(12, Math.min(a.top - 16, innerHeight - height - 12))
-    Object.assign(el.style, { height: `${height}px`, top: `${top}px`, right: `${innerWidth - el.closest('.side')!.getBoundingClientRect().left + 8}px` })
+    Object.assign(el.style, { height: `${height}px`, top: `${top}px`, right: `${innerWidth - el.closest('.side')!.getBoundingClientRect().left + 8}px`, transformOrigin: `100% ${from.top + from.height / 2 - top}px` })
     el.querySelector('input')!.focus({ preventScroll: true })
-    const away = (e: PointerEvent) => { if (!el.contains(e.target as Node)) onClose() }
+    const away = (e: PointerEvent) => { if (!el.contains(e.target as Node)) leave() }
     document.addEventListener('pointerdown', away)
     tellBack()
     return () => { document.removeEventListener('pointerdown', away); if (el.contains(document.activeElement) || document.activeElement === document.body) opener?.focus({ preventScroll: true }); setTimeout(tellBack) }
   }, [])
   return (
-    <div className="menu" ref={box} role="dialog" aria-label="Convert to" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}
-      onFocusOut={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) onClose() }}>{children}</div>
+    <div className="menu" ref={box} role="dialog" aria-label="Convert to" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave() } }}
+      onFocusOut={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) leave() }}>{children(leave)}</div>
   )
 }

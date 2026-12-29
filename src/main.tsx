@@ -1,9 +1,9 @@
 import './engines/older'
 import './styles/app.css'
-import { render } from 'preact'
+import { render, type ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { FileShapes } from './ui/file-icon'
-import { Icon, phoneTheme, useWide, type IconName } from './ui/parts'
+import { Icon, phoneTheme, usePill, useWide, type IconName } from './ui/parts'
 import { DropVeil, Work } from './ui/work'
 import { FormatsPage, SettingsPage } from './ui/settings-page'
 import { Toast } from './ui/toast'
@@ -51,17 +51,22 @@ function App() {
     <div className="app" data-place={tab}>
       {wide && <header className="top">
         <a className="brand" href="#convert" aria-label="Decant"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><rect className="mark-a" x="3" y="3" width="12" height="26" rx="6" /><rect className="mark-b" x="17" y="3" width="12" height="26" rx="6" /></svg>Decant</a>
-        <nav className="segment" aria-label="Main">{PLACES.slice(0, 2).map((p) => link(p))}</nav>
+        <Segment>{PLACES.slice(0, 2).map((p) => link(p))}</Segment>
         {link(PLACES[2], false)}
       </header>}
       {place === 'formats' || place === 'favorites' ? <FormatsPage key={place} favorites={place === 'favorites'} /> : place === 'settings' ? <SettingsPage /> : <Work key={place} clean={place === 'clean'} wide={wide} />}
       <Toast />
-      {!wide && <nav className="tab-bar" aria-label="Main">{PLACES.map((p) => link(p))}</nav>}
+      {!wide && <nav className="tab-bar" aria-label="Main"><span className="tab-pill" aria-hidden="true" style={`--at:${PLACES.findIndex(([id]) => id === tab)}`} />{PLACES.map((p) => link(p))}</nav>}
       <FirstWarning wide={wide} />
       <DropVeil clean={place === 'clean'} />
       <FileShapes />
     </div>
   )
+}
+
+function Segment({ children }: { children: ComponentChildren }) {
+  const { box, pill } = usePill<HTMLElement>('[aria-current]')
+  return <nav className="segment" aria-label="Main" ref={box}><span className="tabs-pill" ref={pill} aria-hidden="true" />{children}</nav>
 }
 
 const editable = (e: Event) => (e.target as Element).closest?.('input, pre')

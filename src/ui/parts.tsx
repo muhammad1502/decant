@@ -41,31 +41,35 @@ const ICONS = {
   convert: <path d="M4 9h13l-4-4M20 15H7l4 4" />,
 }
 
-/** A row of choices with one highlight that glides to the chosen one. */
-export function Tabs<T extends string>({ items, value, onChange, label, }: {
-  items: [T, ComponentChildren][]; value: T; onChange: (v: T) => void; label: string
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  const pill = useRef<HTMLSpanElement>(null)
+/** The pill behind the chosen one slides to the next choice. `on` finds the chosen one; without it the pill is gone. */
+export function usePill<T extends HTMLElement>(on: string) {
+  const box = useRef<T>(null), pill = useRef<HTMLSpanElement>(null)
   const place = () => {
-    const on = box.current?.querySelector<HTMLElement>('[data-on]')
-    if (!on || !pill.current) return
-    pill.current.style.width = `${on.offsetWidth}px`
-    pill.current.style.height = `${on.offsetHeight}px`
-    pill.current.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`
+    const to = box.current?.querySelector<HTMLElement>(on), el = pill.current
+    if (!el) return
+    el.hidden = !to
+    if (to) Object.assign(el.style, { width: `${to.offsetWidth}px`, height: `${to.offsetHeight}px`, transform: `translate(${to.offsetLeft}px, ${to.offsetTop}px)` })
   }
   useLayoutEffect(place)
-  // A choice half out of sight comes to the middle.
-  useEffect(() => {
-    const on = box.current?.querySelector<HTMLElement>('[data-on]'), view = box.current?.parentElement
-    if (on && view && view.scrollWidth > view.clientWidth) view.scrollTo({ left: on.offsetLeft + on.offsetWidth / 2 - view.clientWidth / 2, behavior: calm() ? 'instant' : 'smooth' })
-  }, [value])
   useEffect(() => {
     const watch = new ResizeObserver(place)
     watch.observe(box.current!)
     const ready = requestAnimationFrame(() => box.current?.setAttribute('data-ready', ''))
     return () => { watch.disconnect(); cancelAnimationFrame(ready) }
   }, [])
+  return { box, pill }
+}
+
+/** A row of choices with one highlight that glides to the chosen one. */
+export function Tabs<T extends string>({ items, value, onChange, label, }: {
+  items: [T, ComponentChildren][]; value: T; onChange: (v: T) => void; label: string
+}) {
+  const { box, pill } = usePill<HTMLDivElement>('[data-on]')
+  // A choice half out of sight comes to the middle.
+  useEffect(() => {
+    const on = box.current?.querySelector<HTMLElement>('[data-on]'), view = box.current?.parentElement
+    if (on && view && view.scrollWidth > view.clientWidth) view.scrollTo({ left: on.offsetLeft + on.offsetWidth / 2 - view.clientWidth / 2, behavior: calm() ? 'instant' : 'smooth' })
+  }, [value])
   const go = (e: KeyboardEvent, i: number) => {
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
     if (!d) return

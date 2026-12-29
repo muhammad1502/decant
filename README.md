@@ -43,6 +43,7 @@ To build it, run `npm run build`, then `gradle assembleRelease` in `android/` wi
 - Clean, a place of its own, shows what a photo or video says about where, when and how it was made, and takes it out: location, camera, dates, names, AI data and Content Credentials. JPEG, PNG, WebP, GIF, MP4 and MOV keep every pixel. HEIC, AVIF, TIFF, BMP and ICO are saved again as new pictures. Each finished file is read back to check. It comes from [plainframe](https://github.com/muhammad1502/plainframe).
 - Opens offline after one visit. A converter works offline once it is saved: by using it, or ahead of time in Settings, where photos are 5 MB, documents 26 MB, and video and audio 9 MB.
 - Says so before it downloads a converter. The installed app asks on its first open, and the start screen keeps a reminder until all are saved.
+- Convert turns into its own progress and then into Save, in the same place.
 - Light and dark themes, keyboard control, and reduced motion.
 
 How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).

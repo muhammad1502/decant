@@ -123,15 +123,19 @@ export function Preview({ job, live, player, small }: { job: Job; live?: boolean
     loading: waiting, onCloser: () => setCloser(true), alt: !after ? file.name : view?.before ? 'After converting' : 'The result',
   }
   const [ratio, setRatio] = useState(4 / 3)
+  const [drawn, setDrawn] = useState(false)
+  useEffect(() => { if (!view) setDrawn(false) }, [view])
+  const playing = !!source && !unplayable, pictured = !!(view?.after || view?.before)
   const size = view?.outputs?.reduce((n, o) => n + o.blob.size, 0)
   const family = (played?.format ?? from).family, ext = (played?.format ?? (done ? done.outputs[0].format : from)).exts[0]
 
   return (
     <figure className="preview" aria-busy={busy} data-small={small || undefined}>
-      <div className="preview-stage" ref={stage} style={`--ratio:${pictures.after ? Math.max(0.6, Math.min(2.4, ratio)) : family === 'audio' ? 2 : 4 / 3}`} data-bare={!source && !pictures.after && !view?.text || undefined}>
-        {source && !unplayable ? <Player key={source} src={source} family={family} ext={ext} media={player ?? own} onError={() => setUnplayable(true)} />
-          : !view && !error ? <div className="skeleton" />
-            : pictures.after ? <Viewer {...pictures} onShape={setRatio}><button type="button" onClick={() => setLarge(true)} aria-label="Show on the whole screen"><span><Icon name="expand" size={18} /></span></button></Viewer>
+      <div className="preview-stage" ref={stage} style={`--ratio:${pictures.after ? Math.max(0.6, Math.min(2.4, ratio)) : family === 'audio' ? 2 : 4 / 3}`} data-bare={!source && !pictured && !view?.text || undefined} data-drawn={drawn || undefined}>
+        {!playing && (view ? pictured : !error) && <div className="skeleton" />}
+        {playing ? <Player key={source} src={source} family={family} ext={ext} media={player ?? own} onError={() => setUnplayable(true)} />
+          : (view ? pictured && !pictures.after : !error) ? null
+            : pictures.after ? <Viewer {...pictures} onShape={(r) => { setRatio(r); setDrawn(true) }}><button type="button" onClick={() => setLarge(true)} aria-label="Show on the whole screen"><span><Icon name="expand" size={18} /></span></button></Viewer>
               : view?.text ? <pre tabIndex={0} aria-label={done || making ? 'Start of the converted file' : 'Start of the file'}>{view.text}</pre>
                 : <FileIcon family={(done ? done.outputs[0].format : from).family} ext={ext} />}
       </div>
