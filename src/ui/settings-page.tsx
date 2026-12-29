@@ -3,7 +3,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { FAMILIES, FORMATS, format, targetsFor, type Family } from '../formats'
 import { counted } from './count'
 import { FileIcon } from './file-icon'
-import { chooseTheme, Icon, savedTheme, Tabs, type Theme } from './parts'
+import { InstallRow } from './install'
+import { chooseTheme, Icon, savedTheme, Tabs, useWide, type Theme } from './parts'
 import { find, Search } from './picker'
 import { Sheet } from './sheet'
 import { android, bytes, toast, toggleFavourite, useStore } from './store'
@@ -32,6 +33,7 @@ export function SettingsPage() {
   const [theme, setTheme] = useState(savedTheme)
   const [size, setSize] = useState<number>()
   const [asking, setAsking] = useState(false)
+  const wide = useWide()
   useEffect(() => { if (!android) saved().then(setSize, () => setSize(0)) }, [])
   return (
     <main className="page" id="main">
@@ -41,6 +43,7 @@ export function SettingsPage() {
         <a className="cell cell-row" href="#formats"><span>All formats</span><span className="cell-value">{FORMATS.length}<Icon name="next" size={18} /></span></a>
         <a className="cell cell-row" href="#favorites"><span>Favorites</span><span className="cell-value">{favourites.length ? favourites.slice(0, 3).map((id) => format(id)).filter(Boolean).map(short).join(', ') : 'None'}<Icon name="next" size={18} /></span></a>
       </div></Group>
+      <InstallRow wide={wide} />
       {!android && <Group title="Storage"><div className="card">
         <div className="cell cell-row"><span>Saved converters</span><span className="cell-value">{size === undefined ? '' : size ? bytes(size) : 'None'}</span></div>
         {!!size && <button type="button" className="cell cell-row bad" aria-haspopup="dialog" onClick={() => setAsking(true)}>Remove saved converters</button>}

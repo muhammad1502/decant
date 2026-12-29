@@ -142,6 +142,11 @@ button.cell:active, a.cell:active, .file-main:active { background: var(--fill); 
 .cell-detail[data-long] { display: block; }
 .cell-detail[data-long] > :last-child { display: block; margin-top: 2px; text-align: left; font-size: 14px; white-space: pre-wrap; }
 .card > .row { padding-inline: 14px; }
+.install { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 4px 10px 14px; }
+.install b { font-weight: 500; }
+.install .icon-button { margin-left: -6px; color: var(--text-2); }
+.steps { margin: 0; padding: 0; list-style: none; }
+.steps b { font-weight: 600; color: var(--tint); }
 .note { margin: 10px 14px 0; font-size: 14px; color: var(--text-2); }
 .note.bad { color: var(--error); }
 .lock { display: flex; align-items: center; gap: 8px; margin: 12px 14px 0; font-size: 14px; color: var(--text-2); }

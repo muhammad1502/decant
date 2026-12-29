@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|offline>. Build first.
+// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|offline>. Build first.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
@@ -384,6 +384,28 @@ const suites = {
     await page.keyboard.press('Escape'); await page.waitForTimeout(600); check('and close back to it', (await page.locator('dialog[open]').count()) === 1); quiet(page)
   },
 
+  /** Adding Decant to a phone. Chrome asks its question only on a real phone, so a stand-in is used here. */
+  async install() {
+    const offer = (page, outcome) => page.evaluate((outcome) => { window.asked = 0; const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = async () => { window.asked++; return { outcome } }; dispatchEvent(e) }, outcome)
+    const card = (page) => page.locator('.install'), convertOne = async (page) => { await add(page, 'jpg.jpg'); await run(page) }
+    const page = await open(PHONE)
+    await offer(page, 'accepted'); check('nothing is offered before a file is done', !(await card(page).count()))
+    await convertOne(page); check('the offer shows once a file is done', await card(page).isVisible()); await audit(page, 'install offer', 40)
+    await card(page).getByRole('button', { name: 'Add', exact: true }).tap(); check('Add opens the browser’s question', (await page.evaluate(() => window.asked)) === 1)
+    await page.evaluate(() => dispatchEvent(new Event('appinstalled'))); await page.waitForTimeout(200); check('and the offer goes once Decant is added', !(await card(page).count()))
+    const other = await open(PHONE); await offer(other, 'dismissed'); await convertOne(other)
+    await card(other).getByRole('button', { name: /show this again/ }).tap(); check('the offer can be closed', !(await card(other).count()))
+    await again(other); await offer(other, 'dismissed'); await convertOne(other); check('and stays closed', !(await card(other).count()))
+    await other.goto(url + '#settings'); await other.getByRole('button', { name: 'Add to home screen' }).tap(); check('Settings still has it', (await other.evaluate(() => window.asked)) === 1)
+    const iphone = await open({ ...PHONE, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' })
+    await convertOne(iphone); await card(iphone).getByRole('button', { name: 'Add', exact: true }).tap(); await iphone.waitForTimeout(600)
+    check('an iPhone gets the steps', (await iphone.locator('dialog[open] .steps li').allTextContents()).join().includes('Add to Home Screen')); await audit(iphone, 'install steps', 40); await iphone.screenshot({ path: 'test/out/install-steps.png' })
+    const linked = await open({ ...PHONE, userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36 [LinkedInApp]' })
+    await convertOne(linked); await linked.waitForTimeout(200); check('inside another app nothing is offered', !(await card(linked).count()))
+    const desk = await open(); await offer(desk, 'accepted'); await convertOne(desk); check('a computer gets no card', !(await card(desk).count()))
+    await desk.goto(url + '#settings'); check('but can install from Settings', await desk.getByRole('button', { name: 'Install Decant' }).isVisible())
+    for (const p of [page, other, iphone, linked, desk]) quiet(p)
+  },
   async offline() {
     const page = await open()
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 })

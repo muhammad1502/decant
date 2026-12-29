@@ -39,6 +39,7 @@ To build it, run `npm run build`, then `gradle assembleRelease` in `android/` wi
 - 190 formats. The list, and what each one can become, is on the page and in [`src/formats.ts`](src/formats.ts).
 - Settings for each conversion, with a live preview, the real output size, and a before and after slider for pictures.
 - Many files at once, each to its own format, saved together as a ZIP. Pictures and documents can be joined into one PDF.
+- On a phone, Decant offers to go on the home screen once a file is done. Settings has the same button, also on a computer.
 - Clean, a place of its own, shows what a photo or video says about where, when and how it was made, and takes it out: location, camera, dates, names, AI data and Content Credentials. JPEG, PNG, WebP, GIF, MP4 and MOV keep every pixel. HEIC, AVIF, TIFF, BMP and ICO are saved again as new pictures. Each finished file is read back to check. It comes from [plainframe](https://github.com/muhammad1502/plainframe).
 - Opens offline after one visit, and converts offline once each converter has been used.
 - Light and dark themes, keyboard control, and reduced motion.

@@ -17,6 +17,7 @@ Baseline: Decant 1.6.3, commit e2c3172.
 | 08 Settings | `38:18135` | Settings and formats at three sizes, built in the app |
 | 09 Clean | `38:19883` | Clean at three sizes, built in the app |
 | 10 LinkedIn launch | `61:32126` | Four posts to pick from, each with a cover, a read me and a decision record |
+| 11 Install | `79:33424` | Adding Decant to a home screen: the card after a finished file, the row in Settings and the steps for an iPhone |
 | 90 Archive | `18:5762` | Home, first try. Do not build from it |
 | 91 Archive | `23:8522` | Your files, first try. Do not build from it |
 

@@ -4,6 +4,7 @@ import { isClean, popular, targetsFor, type Family } from '../formats'
 import { defaultsFor, groupsFor, MAIN, type Control } from '../settings'
 import { Field, visible } from './controls'
 import { FileIcon } from './file-icon'
+import { InstallCard } from './install'
 import { FileList } from './files'
 import { Icon, Tabs } from './parts'
 import { FormatPicker } from './picker'
@@ -319,6 +320,7 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
       <div className="work-scroll" tabIndex={clean && !added ? 0 : undefined}>
         {problem && <p className="problem" role="alert"><Icon name="alert" size={18} /><span>{problem}</span><button type="button" className="icon-button" aria-label="Close this message" onClick={closeProblem}><Icon name="close" size={18} /></button></p>}
         {added ? files : wide ? <div className="drop"><Icon name="plus" size={32} /><b>Drop {clean ? 'photos or videos' : 'files'} here</b><button type="button" className="button" onClick={() => picker.open()}>Choose files</button></div> : start}
+        {!wide && phase === 'done' && <InstallCard />}
       </div>
     </main>
     <aside className="side" aria-label={wide ? 'Settings' : 'Actions'}>
