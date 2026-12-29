@@ -404,7 +404,11 @@ const suites = {
     await convertOne(linked); await linked.waitForTimeout(200); check('inside another app nothing is offered', !(await card(linked).count()))
     const desk = await open(); await offer(desk, 'accepted'); await convertOne(desk); check('a computer gets no card', !(await card(desk).count()))
     await desk.goto(url + '#settings'); check('but can install from Settings', await desk.getByRole('button', { name: 'Install Decant' }).isVisible())
-    for (const p of [page, other, iphone, linked, desk]) quiet(p)
+    const installed = await open({ ...PHONE, start: () => { const real = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('standalone') ? { matches: true } : real(q)) } })
+    // Some phones give an installed page a height that is too tall.
+    await installed.evaluate(() => { const s = [...document.styleSheets].at(-1); s.insertRule('.app { height: calc(100dvh + 90px) }', s.cssRules.length) })
+    for (const tab of ['clean', 'settings', 'convert']) { await installed.evaluate((tab) => { location.hash = tab }, tab); await installed.waitForTimeout(150); check(`installed: the tabs stay on the screen in ${tab}`, await installed.evaluate(() => document.querySelector('.tab-bar').getBoundingClientRect().bottom === innerHeight)) }
+    for (const p of [page, other, iphone, linked, desk, installed]) quiet(p)
   },
   async offline() {
     const page = await open()

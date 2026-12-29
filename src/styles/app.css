@@ -72,6 +72,8 @@ html[data-app] { touch-action: pan-x pan-y; }
 
 /* ---- The window. Nothing but the lists scrolls. ---- */
 .app { position: relative; display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-top: var(--top); }
+/* Installed, there is no address bar to make room for. Pinned to the window, so a wrong height from the phone can't push the tabs off the screen. */
+html[data-app] .app { position: fixed; inset: 0; height: auto; }
 .work { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .work-scroll, .page { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 16px; }
 .work-scroll { display: flex; flex-direction: column; }
