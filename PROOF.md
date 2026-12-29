@@ -35,8 +35,8 @@ Passing means the file was made, is not empty, and starts with the right signatu
 - Different settings: 114. One conversion shows between 0 and 34 of them.
 - Tested: 113 different settings, in 915 places across 61 conversions, with 1,745 values tried
 - Errors: 0
-- Shown to change the result in at least one conversion: 111 of 113
-- Tested here with no visible change: keepProfile, openWith. (`openWith` is the password for a locked archive. The interface tests cover it.)
+- Shown to change the result in at least one conversion: 112 of 113
+- Tested here with no visible change: keepProfile. (`openWith` is the password for a locked archive. The interface tests cover it.)
 - Not tested: track
 
 ## File size
@@ -56,7 +56,7 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 ## Interface
 
-- Checks passed: 474 of 474, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
+- Checks passed: 475 of 475, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
 - Accessibility: axe reported 0 pages with problems out of 37. No screen reader user has tried it.
 - Frames: hero 60 fps, converting 60 fps. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: none
@@ -73,7 +73,7 @@ Checked on the page as the Android app shows it, with touch input, on eight scre
 - Everything to press is at least 48 pixels in both directions, on twelve screens in both themes, as Android's quality guide asks.
 - Follows Android's guides for the Back gesture, sharing, shortcuts and edge-to-edge screens, and Apple's for tab bars, sheets and motion.
 - On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its five shortcuts are registered, and “Clean with Decant” is offered for pictures and videos only.
-- Not checked: how it looks and feels in a hand, and the Back gesture, sharing and shortcuts from start to end on Android. The emulator has no hardware acceleration, and its own web view crashes within a minute, with older versions too. The page's half of each was tested with a stand-in for Android.
+- Not checked: how it looks and feels in a hand, and the Back gesture, sharing and shortcuts from start to end on Android. The emulator has no hardware acceleration, and its own web view crashes within a minute, with older versions too. The page's half of each was tested with a stand-in for Android. The look and one conversion per engine were also checked in Chrome 100, 103, 105, 109, 113 and 120, the engines of phones that don't update (test/old.mjs).
 
 ## Speed
 
