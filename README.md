@@ -28,9 +28,9 @@ node test/live.mjs https://decant.mabddullah.workers.dev/
 
 ## Android
 
-The website works on a phone and is as fast as the app for most files, so start there. [STACK.md](STACK.md#android-app-or-website) has the timings. The app is for converting with no internet at all, and for the Share menu.
+The website is the way to use Decant on a phone. It can be added to the home screen, and works offline once its converters are saved. There is no app to download.
 
-[Download the APK](https://github.com/muhammad1502/decant/raw/android-apk/Decant-1.6.3.apk). It is version 1.6.3, which still has the design from before the redesign. It needs Android 10 or newer. Every converter is inside, it asks for no permissions, not even the internet, and results are saved to your Downloads folder or sent on with Share. Files can come from the Share menu of any app, and a long press on the icon offers cleaning a photo and four common conversions. Photos and videos also get “Clean with Decant” in the Share menu. It runs from Android System WebView 98, and documents need 137 or newer. The Play Store keeps it up to date.
+The code of an Android app is still in `android/`. It has every converter inside and asks for no permissions, not even the internet. [STACK.md](STACK.md#android-app-or-website) compares its speed with the website.
 
 To build it, run `npm run build`, then `gradle assembleRelease` in `android/` with the Android SDK installed. Put your signing key's `storeFile`, `password` and `alias` in `android/key.properties`; without it the APK is unsigned.
 
