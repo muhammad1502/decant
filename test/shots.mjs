@@ -1,38 +1,56 @@
-// Pictures of every state: node test/shots.mjs [url] [light|dark] [width]. Saved in test/out/shots.
-import { mkdirSync } from 'node:fs'
+// Takes a picture of every screen at every size: node test/shots.mjs [folder]. Build first.
+import { mkdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
-const [url = 'http://localhost:5199', theme = 'light', width = '1440'] = process.argv.slice(2)
-const phone = +width < 735
-mkdirSync('test/out/shots', { recursive: true })
+import { preview } from 'vite'
+const out = (process.argv[2] ?? 'test/out/shots') + '/'
+mkdirSync(out, { recursive: true })
+const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+const url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({ channel: 'chrome' })
-const page = await browser.newPage({ viewport: { width: +width, height: phone ? 844 : 900 }, colorScheme: theme, hasTouch: phone, isMobile: phone })
-page.on('pageerror', (e) => console.log('PAGE ERROR', e.message))
-page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) console.log(m.type(), m.text().slice(0, 300)) })
-const shot = async (n, fullPage = false) => { await page.waitForTimeout(900); await page.screenshot({ path: `test/out/shots/${theme}-${width}-${n}.png`, fullPage }) }
-const files = (...n) => n.map((f) => 'test/out/fixtures/' + f)
-await page.goto(url)
-await shot('1-home', true)
-await page.setInputFiles('input[type=file]', files('jpg.jpg'))
-await shot('1-one')
-await page.reload()
-await page.setInputFiles('input[type=file]', files('jpg.jpg', 'docx.docx', 'xlsx.xlsx', 'mp4.mp4', 'mp3.mp3'))
-await page.waitForTimeout(6000)
-await shot('2-queue')
-await page.locator('.capsule-to').first().click()
-await shot('3-menu')
-await page.keyboard.press('Escape')
-await page.waitForTimeout(300)
-await page.getByRole('button', { name: /Settings for jpg/ }).click()
-await page.waitForTimeout(5000)
-await shot('4-sheet')
-await page.keyboard.press('Escape')
-await page.waitForTimeout(400)
-await page.getByRole('button', { name: /Convert 5 files/ }).click()
-await page.waitForTimeout(250)
-await page.screenshot({ path: `test/out/shots/${theme}-${width}-5-working.png` })
-await page.waitForSelector('[data-phase=done]', { timeout: 90000 })
-await shot('6-done')
-await page.getByRole('button', { name: /View docx/ }).click()
-await page.waitForTimeout(2500)
-await shot('7-result')
-await browser.close()
+const F = 'test/out/fixtures/'
+const photo = Buffer.from(await (await browser.newPage()).evaluate(async () => {
+  const c = Object.assign(document.createElement('canvas'), { width: 1600, height: 1200 }), x = c.getContext('2d')
+  const g = x.createLinearGradient(0, 0, 0, 1200); g.addColorStop(0, '#a9c6d0'); g.addColorStop(1, '#fddf93'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1200)
+  for (const [color, y, r] of [['#caaad5', 1100, 520], ['#86e2cb', 1350, 640], ['#0a7a67', 1700, 800]]) for (let i = -1; i < 4; i++) { x.fillStyle = color; x.beginPath(); x.arc(i * 600 + r / 3, y, r, 0, 7); x.fill() }
+  return [...new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95))).arrayBuffer())]
+}))
+const file = (name) => ({ name, mimeType: 'image/jpeg', buffer: photo })
+const sizes = { phone: { width: 402, height: 874 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1440, height: 900 } }
+await Promise.all(Object.entries(sizes).flatMap(([size, viewport]) => ['light', 'dark'].map(async (colorScheme) => {
+  if (colorScheme === 'dark' && size === 'tablet') return
+  const page = await (await browser.newContext({ viewport, colorScheme, hasTouch: size === 'phone' })).newPage()
+  page.setDefaultTimeout(9000)
+  page.on('pageerror', (e) => console.log(size, 'ERROR', e.message))
+  page.on('console', (m) => m.type() === 'error' && console.log(size, 'console', m.text()))
+  const phone = size === 'phone'
+  const shot = async (name) => { await page.waitForTimeout(500); await page.screenshot({ path: `${out}${size}-${colorScheme}-${name}.png` }) }
+  const add = (...f) => page.setInputFiles('input[type=file]', f.map((x) => (typeof x === 'string' ? { name: x.split('/').pop(), mimeType: '', buffer: readFileSync(x) } : x)))
+  const go = (hash) => page.evaluate((h) => { location.hash = h }, hash)
+  const main = () => page.locator('.foot .button').last()
+  await page.goto(url)
+  await shot('01-start')
+  await add(file('holiday.jpg')); await page.locator('.chip', { hasText: 'PNG' }).click(); await shot('02-one')
+  await page.locator('.chip', { hasText: 'All' }).click(); await shot('03-picker'); await page.keyboard.press('Escape'); await page.waitForTimeout(400)
+  await page.locator('.chip', { hasText: /WEBP/ }).click()
+  if (phone) { await page.getByRole('button', { name: 'Options' }).click(); await page.waitForTimeout(700); await shot('04-options') }
+  await page.getByRole('button', { name: 'Show all settings' }).click(); await page.waitForTimeout(700); await shot('05-all')
+  if (phone) { await page.getByRole('button', { name: 'Done', exact: true }).click(); await page.waitForTimeout(500) }
+  await main().click(); await page.waitForSelector('[data-phase=done]'); await shot('06-done')
+  await page.getByRole('button', { name: 'Clear' }).click(); await shot('07-cleared')
+  await add(file('holiday.jpg'), file('beach.jpg'), F + 'png.png', F + 'mp4.mp4', { name: 'backup.xyz', mimeType: 'x/y', buffer: photo }); await shot('08-many')
+  await page.locator('.file-main').nth(1).click(); await shot('09-file')
+  if (phone) await page.getByRole('button', { name: 'Remove from list' }).click(); else await page.locator('.plain-back').click()
+  await page.waitForTimeout(400)
+  await page.locator('.files-clear').click()
+  await add(file('holiday.jpg'), file('beach.jpg'), F + 'png.png'); await page.locator('.chip', { hasText: 'PDF' }).click(); await page.locator('.join input').check(); await shot('10-join')
+  await page.locator('.files-clear').click()
+  await add({ name: 'broken.heic', mimeType: 'image/heic', buffer: Buffer.from('nothing here') }); await main().click(); await page.waitForSelector('[data-phase=failed]'); await shot('11-failed')
+  await go('clean'); await shot('20-clean')
+  await add('test/out/clean/meta.jpg'); await page.waitForTimeout(400); await shot('21-found')
+  await page.getByRole('radio', { name: 'Choose' }).click(); await shot('22-choose')
+  if (phone) { await page.getByRole('button', { name: 'Done', exact: true }).click(); await page.waitForTimeout(400) }
+  await page.getByRole('radio', { name: 'Everything' }).click(); await main().click(); await page.waitForSelector('[data-phase=done]'); await shot('23-cleaned')
+  await go('settings'); await shot('30-settings')
+  await go('formats'); await shot('31-formats')
+})))
+await browser.close(); process.exit(0)

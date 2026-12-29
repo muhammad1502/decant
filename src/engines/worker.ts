@@ -6,6 +6,8 @@ import type { Settings } from '../settings'
 
 // Each engine is a separate download, fetched the first time it is needed.
 const api = {
+  drawImage: async (job: ImageJob) => (await import('./quick-image')).drawImage(job).catch(() => null),
+  quickMedia: async (job: Parameters<typeof import('./quick-media').quickMedia>[0], stage: Stage) => (await import('./quick-media')).quickMedia(job, stage),
   image: async (job: ImageJob, stage: Stage) => (await import('./image')).convertImage(job, stage),
   doc: async (job: DocJob, stage: Stage) => (await import('./doc')).convertDoc(job, stage),
   data: async (job: DataJob) => (await import('./data')).convertData(job),
@@ -25,7 +27,8 @@ self.onmessage = async (e: MessageEvent<{ fn: keyof Api; job: never; warm?: bool
   }
   try {
     const result = await api[e.data.fn](e.data.job, (text, fraction) => self.postMessage({ stage: text, fraction }))
-    self.postMessage({ result })
+    // Handed over, not copied: a film can be larger than what is left of a phone's memory.
+    self.postMessage({ result }, { transfer: result instanceof Uint8Array && result.buffer instanceof ArrayBuffer ? [result.buffer] : [] })
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : String(error) })
   }

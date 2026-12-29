@@ -1,6 +1,6 @@
 # Decant
 
-Converts documents, images, video, audio, spreadsheets, archives and fonts in your browser. Files are never uploaded: the converters run on your own device, and the page's content policy blocks every connection to another server. Most pictures, PDFs, videos and sounds can be held under a file size you choose.
+Converts documents, images, video, audio, spreadsheets, archives and fonts in your browser. Files are never uploaded: the converters run on your own device, and the page's content policy blocks every connection to another server. The one exception is the hosted site, which may also reach Cloudflare Web Analytics to count visits, without cookies. It also keeps daily totals of what is used, such as how many PNG files became WEBP. No total says anything about one person or holds a file name. Most pictures, PDFs, videos and sounds can be held under a file size you choose.
 
 ![A fan of file pictures beside the name Decant](public/og.png)
 
@@ -12,6 +12,15 @@ npm run dev
 ```
 
 `npm run build` writes a static site to `dist/`. Any static host works. `vercel.json` sets the headers that let video use every processor core; on hosts that can't set headers, the service worker adds them after the first visit.
+
+The site runs on Cloudflare at [decant.mabddullah.workers.dev](https://decant.mabddullah.workers.dev). To update it, sign in with `cf auth login`, then:
+
+```sh
+npm run build && node scripts/cloudflare.mjs && cf deploy --prebuilt
+node test/live.mjs https://decant.mabddullah.workers.dev/
+```
+
+`node scripts/stats.mjs` prints the usage totals: devices, countries, files finished, formats, options and failures. `scripts/counts.sql` made their table. Visits and page speed are in the Cloudflare dashboard, under Web Analytics. Test browsers, and people whose browser sends Global Privacy Control, are left out of the usage totals. The Android app and other hosts count nothing.
 
 ## Android
 
@@ -32,7 +41,7 @@ How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).
 
 ## Limits
 
-- The first conversion of each kind downloads its converter, 16 to 91 MB before compression.
+- The first conversion of most kinds downloads its converter, 16 to 91 MB before compression. JPG, PNG and WebP pictures, and most MP4, MOV, WebM, MP3, M4A and WAV files, need no such download in a current Chrome or Edge.
 - Old Word and PowerPoint files (`.doc`, `.ppt`), Apple Pages and Keynote can't be read.
 - PDF to Word rebuilds the text, not the page layout. Scanned pages have no text to rebuild, because there is no text recognition.
 - Files over about 2 GB don't fit in a browser's memory. Long videos take much longer than in a desktop app.
@@ -41,11 +50,13 @@ How much of this is tested, and what is not, is in [`PROOF.md`](PROOF.md).
 
 ## How it is built
 
-React and plain CSS, with these converters compiled to WebAssembly or JavaScript:
+[Preact](https://preactjs.com) and plain CSS. Common picture, video and sound conversions use the codecs already in the browser, and everything else uses these converters, compiled to WebAssembly or JavaScript. [`STACK.md`](STACK.md) has the measurements behind each choice.
 
 | Part | Used for | License |
 |---|---|---|
 | [ImageMagick](https://github.com/dlemstra/magick-wasm) | Images | Apache-2.0 |
+| [Mediabunny](https://mediabunny.dev) | Video and audio with the browser's codecs | MPL-2.0 |
+| [LAME](https://lame.sourceforge.io), in Mediabunny's MP3 encoder | MP3 | LGPL-2.0-or-later |
 | [FFmpeg](https://github.com/ffmpegwasm/ffmpeg.wasm) | Video and audio | GPL-2.0-or-later |
 | [pandoc](https://pandoc.org) | Documents | GPL-2.0-or-later |
 | [Typst](https://github.com/Myriad-Dreamin/typst.ts) | Typesetting PDFs | Apache-2.0 |
@@ -53,7 +64,7 @@ React and plain CSS, with these converters compiled to WebAssembly or JavaScript
 | [SheetJS](https://sheetjs.com) | Spreadsheets | Apache-2.0 |
 | [libarchive.js](https://github.com/nika-begiashvili/libarchivejs) and [zip.js](https://github.com/gildas-lormeau/zip.js) | Archives | MIT, BSD-3-Clause |
 | [woff2-encoder](https://www.npmjs.com/package/woff2-encoder) | Fonts | MIT |
-| Inter, JetBrains Mono, Noto, Source Serif | Type | OFL-1.1 |
+| Inter, Noto, Source Serif | Type in PDFs | OFL-1.1 |
 
 ## Tests
 

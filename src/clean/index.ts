@@ -71,7 +71,9 @@ export interface Checked { report: MetaReport; left: string[] }
  */
 export async function checkOutput(blob: Blob, formatId: string, remove: Set<Category>, keepIcc: boolean): Promise<{ blob: Blob; checked: Checked } | null> {
   const allowed = allowedGroups(remove, keepIcc)
-  const leftOf = (r: MetaReport) => r.groups.filter((g) => !allowed.has(g.key)).map((g) => g.title)
+  // A kept place or date can live in an XMP packet. With nothing else named in it, the packet is only its wrapper.
+  const wraps = !remove.has('location') || !remove.has('dates')
+  const leftOf = (r: MetaReport) => r.groups.filter((g) => !allowed.has(g.key) && !(wraps && g.key === 'xmp' && g.items.every(([name]) => name === 'XMP packet'))).map((g) => g.title)
   const first = await inspectFile(blob, formatId)
   if (!first) return null
   if (!leftOf(first).length) return { blob, checked: { report: first, left: [] } }

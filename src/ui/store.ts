@@ -1,10 +1,9 @@
-import { useSyncExternalStore } from 'react'
-import { flushSync } from 'react-dom'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import { canConvert, candidates, cleanFor, defaultTarget, format, isClean, type Format } from '../formats'
 import type { Checked, MetaReport } from '../clean'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
 import { convert, prepare, type Output } from '../convert'
-import { calm } from './liquid'
+import { count, countOnce } from './count'
 
 export interface Job {
   id: string
@@ -26,13 +25,27 @@ export interface Job {
   checked?: (Checked | null)[]
 }
 
-interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; toast: string; toastKey: number; undo: (() => void) | null; undoLabel: string }
+/** `problem` says why a file was not added. It stays until it is closed, because it matters. */
+interface State { jobs: Job[]; favourites: string[]; join: boolean; joined: Output | null; problem: string; toast: string; toastKey: number; undo: (() => void) | null; undoLabel: string }
 
 const read = <T,>(key: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(key) ?? '') as T } catch { return fallback } }
-let state: State = { jobs: [], favourites: read('favourites', []), join: false, joined: null, toast: '', toastKey: 0, undo: null, undoLabel: '' }
+let state: State = { jobs: [], favourites: read('favourites', []), join: false, joined: null, problem: '', toast: '', toastKey: 0, undo: null, undoLabel: '' }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach((l) => l()) }
-export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
+export function useStore() {
+  const [, redraw] = useState<State>()
+  useLayoutEffect(() => {
+    const l = () => redraw(state)
+    listeners.add(l)
+    l()
+    return () => { listeners.delete(l) }
+  }, [])
+  return state
+}
+/** Convert and Clean each keep their own files. */
+export const jobsIn = (clean: boolean) => state.jobs.filter((j) => isClean(j.to) === clean)
+/** Changing a file to convert makes the joined PDF old. */
+const old = (clean: boolean) => (clean ? {} : { joined: null })
 
 const running = new Map<string, AbortController>()
 const patch = (id: string, change: Partial<Job>) => set({ jobs: state.jobs.map((j) => (j.id === id ? { ...j, ...change } : j)) })
@@ -50,29 +63,32 @@ const OLD_OFFICE: Record<string, string> = { doc: 'Word 97 to 2004 files (.doc) 
 const prepareAll = (jobs: Job[]) => jobs.forEach((j) => prepare(j.from, j.to, jobs.length))
 
 export function addFiles(files: Iterable<File>, wanted?: string) {
+  const clean = wanted === 'clean'
   const jobs: Job[] = []
   const refused: string[] = []
   for (const file of files) {
     const readings = candidates(file.name)
     const from = readings[0]
-    if (!from || (wanted === 'clean' && !cleanFor(from))) { refused.push(file.name); continue }
-    const target = wanted === 'clean' ? cleanFor(from)! : format(wanted && canReach(from, wanted) ? wanted : preferred(from))
+    if (!from || (clean && !cleanFor(from))) { refused.push(file.name); continue }
+    const target = clean ? cleanFor(from)! : format(wanted && canReach(from, wanted) ? wanted : preferred(from))
     jobs.push({ id: crypto.randomUUID(), file, from, readings, to: target, settings: defaultsFor(from, target), ...fresh })
   }
-  const show = () => set({ jobs: [...state.jobs, ...jobs], joined: null })
-  let shown: Promise<void> | undefined
-  if (jobs.length && !state.jobs.length) shown = travel('push', show)
-  else if (jobs.length) show()
+  for (const j of jobs) count('add', j.from.id, j.file.size)
+  refused.forEach(() => count('refused'))
+  const ext = refused[0]?.split('.').pop()!.toLowerCase()
+  set({
+    jobs: [...state.jobs, ...jobs], ...old(clean),
+    problem: !refused.length ? '' : clean ? `${refused.length > 1 ? `${refused.length} files were` : `${refused[0]} was`} not added. Clean works on photos, and on MP4, MOV and 3GP videos.`
+      : refused.length > 1 ? `${refused.length} files were not added. Decant cannot read their formats.` : OLD_OFFICE[ext] ?? `${refused[0]} was not added. Decant cannot read ${ext!.toUpperCase()} files.`,
+  })
+  // Files dropped on the settings, or sent by another app, open the place they belong to.
+  if (jobs.length && (location.hash === '#clean') !== clean || /^#(settings|formats|favorites)$/.test(location.hash)) location.hash = clean ? 'clean' : 'convert'
   prepareAll(jobs)
-  // A small file is read faster than the screen arrives, and what was found needs its row.
-  void Promise.resolve(shown).then(() => inspectAll(jobs))
-  if (refused.length && wanted === 'clean') toast(`${refused.length > 1 ? `${refused.length} files were` : `“${refused[0]}” was`} skipped. Clean works on photos, and on MP4, MOV and 3GP videos.`)
-  else if (refused.length) {
-    const ext = refused[0].split('.').pop()!.toLowerCase()
-    toast(refused.length > 1 ? `${refused.length} files were skipped, because Decant can’t read their formats.` : OLD_OFFICE[ext] ?? `“${refused[0]}” was skipped, because Decant can’t read .${ext} files.`)
-  }
+  // Converting never shows what is hidden in a file, so only Clean reads it.
+  if (clean) void inspectAll(jobs)
   return jobs
 }
+export const closeProblem = () => set({ problem: '' })
 
 /** One file at a time, so a long list doesn't read everything into memory at once. */
 async function inspectAll(jobs: Job[]) {
@@ -104,34 +120,34 @@ async function checkOutputs(job: Job, outputs: Output[]) {
   return { outputs: out, checked }
 }
 
-/** Every file here is being cleaned, not converted. */
-export const onlyCleaning = (jobs: Job[]) => jobs.length > 0 && jobs.every((j) => isClean(j.to))
-
 const canReach = (from: Format, to: string) => canConvert(from, format(to))
 const preferred = (from: Format) => state.favourites.find((id) => id !== from.id && format(id) && format(id).family === from.family && canReach(from, id)) ?? defaultTarget(from)
 
 /** Takes files off the list, and offers them back for a few seconds. */
 function drop(ids: string[], said: string) {
   const before = state.jobs, { join, joined } = state
+  const converting = before.some((j) => ids.includes(j.id) && !isClean(j.to))
   ids.forEach((id) => running.get(id)?.abort(new Error('Removed')))
-  const go = () => set({ jobs: before.filter((j) => !ids.includes(j.id)), joined: null, join: join && ids.length < before.length })
-  if (ids.length === before.length) void travel('pop', go)
-  else go()
+  set({ jobs: before.filter((j) => !ids.includes(j.id)), ...old(!converting), problem: '' })
+  if (!jobsIn(false).length) set({ join: false })
   toast(said, () => {
     const now = state.jobs
     const back = before.map((b) => now.find((j) => j.id === b.id) ?? (b.status === 'working' ? { ...b, ...fresh } : b))
     const added = now.filter((j) => !before.some((b) => b.id === j.id))
-    const show = () => set({ jobs: [...back, ...added], join, joined: added.length || back.some((j) => j.status !== 'done') ? null : joined, toast: '', undo: null })
-    if (now.length) show()
-    else void travel('push', show)
+    set({ jobs: [...back, ...added], join, joined: added.length || back.some((j) => j.status !== 'done') ? null : joined, toast: '', undo: null })
   })
 }
-export const removeJob = (id: string) => drop([id], `Removed “${state.jobs.find((j) => j.id === id)?.file.name}”.`)
-export const clearJobs = () => drop(state.jobs.map((j) => j.id), state.jobs.length === 1 ? 'Cleared 1 file.' : `Cleared ${state.jobs.length} files.`)
+export const removeJob = (id: string) => drop([id], `${state.jobs.find((j) => j.id === id)?.file.name} removed`)
+export function clearJobs(clean: boolean) {
+  const ids = jobsIn(clean).map((j) => j.id)
+  drop(ids, ids.length === 1 ? '1 file cleared' : `${ids.length} files cleared`)
+}
+/** Puts finished files back to where their format and settings can be changed. */
+export const reopen = (clean: boolean) => set({ ...old(clean), jobs: state.jobs.map((j) => (isClean(j.to) === clean ? { ...j, ...fresh } : j)) })
 export function moveJob(id: string, to: number) {
-  const jobs = state.jobs.filter((j) => j.id !== id)
+  const jobs = jobsIn(false).filter((j) => j.id !== id)
   jobs.splice(Math.max(0, Math.min(jobs.length, to)), 0, state.jobs.find((j) => j.id === id)!)
-  set({ jobs, joined: null })
+  set({ jobs: [...jobs, ...jobsIn(true)], joined: null })
 }
 /** Defaults for the new format, but a size already asked for stays asked for. */
 function settingsFor(j: Job, from: Format, to: Format): Settings {
@@ -153,14 +169,19 @@ export function setReading(id: string, from: string) {
   prepare(f, to)
 }
 export function setAllTargets(to: string) {
-  set({ joined: null, jobs: state.jobs.map((j) => (canReach(j.from, to) && j.to.id !== to ? { ...j, ...fresh, to: format(to), settings: settingsFor(j, j.from, format(to)) } : j)) })
-  prepareAll(state.jobs)
+  set({ joined: null, jobs: state.jobs.map((j) => (!isClean(j.to) && canReach(j.from, to) && j.to.id !== to ? { ...j, ...fresh, to: format(to), settings: settingsFor(j, j.from, format(to)) } : j)) })
+  prepareAll(jobsIn(false))
 }
-/** Changes one setting on every file that has it. */
-export function setEverywhere(key: string, value: unknown) {
-  set({ joined: null, jobs: state.jobs.map((j) => (groupsFor(j.from, j.to).some((g) => g.controls.some((c) => c.key === key)) ? { ...j, ...fresh, settings: { ...j.settings, [key]: value } } : j)) })
+/** Changes one setting on each of these files that has it. */
+export function setOn(jobs: Job[], key: string, value: unknown) {
+  countOnce('option', key)
+  const ids = new Set(jobs.map((j) => j.id))
+  set({ ...old(isClean(jobs[0].to)), jobs: state.jobs.map((j) => (ids.has(j.id) && groupsFor(j.from, j.to).some((g) => g.controls.some((c) => c.key === key)) ? { ...j, ...fresh, settings: { ...j.settings, [key]: value } } : j)) })
 }
-export function setSettings(id: string, settings: Settings) { patch(id, { ...fresh, settings }); set({ joined: null }) }
+export function resetOn(jobs: Job[]) {
+  const ids = new Set(jobs.map((j) => j.id))
+  set({ ...old(isClean(jobs[0].to)), jobs: state.jobs.map((j) => (ids.has(j.id) ? { ...j, ...fresh, settings: defaultsFor(j.from, j.to) } : j)) })
+}
 /** Copies settings to every file going to the same format. Returns how many changed. */
 export function shareSettings(id: string) {
   const src = state.jobs.find((j) => j.id === id)!
@@ -177,11 +198,15 @@ export function shareSettings(id: string) {
   return count
 }
 export function toggleFavourite(id: string) {
+  if (!state.favourites.includes(id)) count('favorite', id)
   const favourites = state.favourites.includes(id) ? state.favourites.filter((f) => f !== id) : [...state.favourites, id]
   try { localStorage.setItem('favourites', JSON.stringify(favourites)) } catch { /* private window */ }
   set({ favourites })
 }
-export const setJoin = (join: boolean) => set({ join, joined: null })
+export function setJoin(join: boolean) {
+  if (join) countOnce('join')
+  set({ join, joined: null })
+}
 
 /** What the preview already made with exactly these settings, so pressing Convert does not make it again. */
 export const previewed = new WeakMap<Settings, { file: File; from: Format; to: Format; result: Awaited<ReturnType<typeof convert>> }>()
@@ -193,6 +218,7 @@ async function runJob(id: string) {
   running.set(id, control)
   patch(id, { ...fresh, status: 'working', stage: 'Waiting' })
   let shown = 0
+  const began = performance.now(), pair = `${job.from.id}>${job.to.id}`
   try {
     const made = previewed.get(job.settings)
     const r = made?.file === job.file && made.from === job.from && made.to === job.to ? made.result : await convert(job.file, job.from, job.to, job.settings, (stage, fraction = 0) => {
@@ -205,32 +231,25 @@ async function runJob(id: string) {
     const read = await checkOutputs(job, r.outputs)
     if (control.signal.aborted) throw control.signal.reason
     patch(id, { status: 'done', progress: 1, stage: '', outputs: read.outputs, notes: r.notes, checked: read.checked })
+    count(isClean(job.to) ? 'clean' : 'convert', pair, job.file.size)
+    count('time', job.to.family, performance.now() - began)
   } catch (e) {
+    count(control.signal.aborted ? 'stopped' : 'failed', pair)
     if (control.signal.aborted) patch(id, fresh)
     else patch(id, { status: 'error', progress: 0, stage: '', error: e instanceof Error ? e.message : String(e) })
   } finally { if (running.get(id) === control) running.delete(id) }
 }
 
-let going: ViewTransition | undefined
-/** Moves to another screen of the app: into the files, back out of them, or on to converting. */
-function travel(how: 'push' | 'pop' | 'start', change: () => void): Promise<void> {
-  if (!isApp || calm() || !document.startViewTransition || document.hidden || 'light' in document.documentElement.dataset || 'still' in document.documentElement.dataset) { change(); return Promise.resolve() }
-  const root = document.documentElement
-  root.dataset.travel = how
-  const t = going = document.startViewTransition(() => flushSync(change))
-  t.ready.catch(() => {})
-  t.finished.finally(() => { if (going === t) delete root.dataset.travel })
-  return t.updateCallbackDone
-}
-
-export async function convertAll() {
-  const todo = state.jobs.filter((j) => j.status !== 'done' && j.status !== 'working').map((j) => j.id)
+export async function convertAll(clean: boolean) {
+  const queue = jobsIn(clean).filter((j) => j.status !== 'done' && j.status !== 'working').map((j) => j.id)
   // Marked first, so the button and every row change together.
-  await travel('start', () => todo.forEach((id) => patch(id, { ...fresh, status: 'working', stage: 'Waiting' })))
-  const queue = [...todo]
+  set({ problem: '', jobs: state.jobs.map((j) => (queue.includes(j.id) ? { ...j, ...fresh, status: 'working', stage: 'Waiting' } : j)) })
   await Promise.all(Array.from({ length: 4 }, async () => { for (let id; (id = queue.shift());) if (state.jobs.find((j) => j.id === id)?.status === 'working') await runJob(id) }))
-  const pdfs = state.jobs.filter((j) => j.status === 'done' && j.to.id === 'pdf')
-  if (state.join && pdfs.length > 1 && pdfs.length === state.jobs.length) {
+  if (!clean) await joinAll()
+}
+async function joinAll() {
+  const pdfs = jobsIn(false).filter((j) => j.status === 'done' && j.to.id === 'pdf')
+  if (state.join && pdfs.length > 1 && pdfs.length === jobsIn(false).length) {
     try {
       const { joinPdfs } = await import('../engines/pdf')
       const whole = await joinPdfs(await Promise.all(pdfs.map(async (j) => new Uint8Array(await j.outputs[0].blob.arrayBuffer()))))
@@ -241,10 +260,11 @@ export async function convertAll() {
     } catch (e) { toast(e instanceof Error && e.message.startsWith('This PDF can’t get under') ? `Joined file: ${e.message}` : 'The PDFs could not be joined. Files locked with a password can’t be combined.') }
   }
 }
-export const convertOne = (id: string) => runJob(id)
-export function stopAll() {
-  running.forEach((c) => c.abort(new Error('Stopped')))
-  set({ jobs: state.jobs.map((j) => (j.status === 'working' ? { ...j, ...fresh } : j)) })
+export const convertOne = (id: string) => runJob(id).then(joinAll)
+export function stopAll(clean: boolean) {
+  const mine = jobsIn(clean).filter((j) => j.status === 'working').map((j) => j.id)
+  mine.forEach((id) => running.get(id)?.abort(new Error('Stopped')))
+  set({ jobs: state.jobs.map((j) => (mine.includes(j.id) ? { ...j, ...fresh } : j)) })
 }
 
 /** What the Android app does for the page. See android/app/src/main/java. */
@@ -267,7 +287,6 @@ export const android = (window as { DecantAndroid?: Android }).DecantAndroid
 export const isAndroidApp = !!android
 /** Also true for the site installed on a home screen. Set in public/theme-init.js. */
 export const isApp = 'app' in document.documentElement.dataset
-export const SAVE = isAndroidApp ? 'Save' : 'Download'
 /** A short buzz through Android, which skips it when the person turned touch feedback off. */
 export const feel = (kind: 'tick' | 'good' | 'bad') => android?.feel(kind)
 
@@ -297,8 +316,13 @@ async function saveOnAndroid(blob: Blob, name: string) {
   else toast(FULL)
 }
 
+const asFiles = (outputs: Output[]) => outputs.map((o) => new File([o.blob], o.name.split('/').pop()!, { type: o.blob.type }))
+/** Whether this phone's share sheet takes these files. Browsers allow only some kinds. */
+export const canShare = (outputs: Output[]) => outputs.length > 0 && (isAndroidApp || !!navigator.canShare?.({ files: asFiles(outputs) }))
 /** Sends the results to another app, without leaving a copy in Downloads. */
 export async function shareOutputs(outputs: Output[]) {
+  count('share')
+  if (!android) return navigator.share({ files: asFiles(outputs) }).catch((e) => { if (e.name !== 'AbortError') toast('These files could not be shared. Save them instead.') })
   const files: string[] = []
   for (const o of outputs) {
     const file = await handOver(o.blob, o.name.split('/').pop()!, true)
@@ -332,6 +356,7 @@ export function save(blob: Blob, name: string) {
 }
 
 export async function saveOutputs(outputs: Output[], name: string) {
+  count('save', outputs.length === 1 ? 'one' : 'zip')
   if (outputs.length === 1) return save(outputs[0].blob, outputs[0].name)
   const used = new Set<string>()
   const files: { name: string; blob: Blob }[] = []
@@ -371,7 +396,7 @@ export async function receiveShared() {
   if (files.length) addFiles(files)
 }
 
-export const allOutputs = () => (state.joined ? [state.joined] : state.jobs.flatMap((j) => j.outputs))
+export const allOutputs = (clean: boolean) => (!clean && state.joined ? [state.joined] : jobsIn(clean).flatMap((j) => j.outputs))
 
 export function bytes(n: number) {
   if (n < 1000) return `${n} B`

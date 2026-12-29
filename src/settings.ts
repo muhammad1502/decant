@@ -322,7 +322,7 @@ function cleanGroups(from: Format): Group[] {
       toggle('rm_dates', 'Dates and times', true, { when: choosing }),
       toggle('rm_author', 'Author and captions', true, { when: choosing }),
       ...(from.family === 'video' ? [] : [toggle('rm_ai', 'AI prompts and settings', true, { when: choosing }), toggle('keepProfile', 'Keep color profile', true, { help: 'Stops colors shifting on wide-gamut photos.' })]),
-      toggle('rename', 'Random file name', true, { help: 'Names like IMG_2041 can give things away too.' }),
+      toggle('rename', 'Random file name', false, { help: 'Names like IMG_2041 can give things away too.' }),
     ],
   }, ...(from.family === 'video' || from.id === 'apng' ? [] : [{
     title: 'New picture', controls: [

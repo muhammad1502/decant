@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS counts (day TEXT, name TEXT, detail TEXT, count INTEGER NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (day, name, detail)) WITHOUT ROWID;

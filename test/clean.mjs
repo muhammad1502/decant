@@ -109,7 +109,7 @@ for (const [name, id, wanted] of [['meta.jpg', 'jpg', ['gps', 'camera', 'dates',
   const after = await inspect(out, id)
   check(`${name}: Clean leaves nothing`, keys(after).length === 0, keys(after).join(','))
   check(`${name}: Clean keeps the name`, all.files[0].name === name, all.files[0].name)
-  const renamed = await go(name, samples[name], id, id === 'mp4' ? 'clean-video' : 'clean')
+  const renamed = await go(name, samples[name], id, id === 'mp4' ? 'clean-video' : 'clean', { rename: true })
   check(`${name}: gets a random name, with its own ending`, new RegExp(`^(photo|video)-[0-9a-f]{8}\\.${id}$`).test(renamed.files[0].name), renamed.files[0].name)
   if (id === 'jpg') {
     const sos = (b) => b.subarray(b.indexOf(Buffer.from([0xff, 0xda])), b.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2)

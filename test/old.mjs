@@ -38,11 +38,8 @@ const look = async (name) => {
   const bad = await page.evaluate(() => {
     const out = [], top = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document
     if (document.documentElement.scrollWidth > innerWidth) out.push('scrolls sideways')
-    const h = document.querySelector('.place h1'), bar = document.querySelector('.bar')
-    if (top === document && h && bar && scrollY === 0 && h.getBoundingClientRect().top < bar.getBoundingClientRect().bottom - 21) out.push('title under the bar')
-    if (h && +getComputedStyle(document.querySelector('.bar-title')).opacity > 0 && scrollY === 0) out.push('title shown twice')
     // Cards beside each other must not touch, and no word may leave its card.
-    for (const group of ['.shortcuts button', '.tile', '.tab-bar button']) {
+    for (const group of ['.chips .chip', '.tab-bar a', '.foot .button']) {
       const b = [...document.querySelectorAll(group)].map((e) => [e, e.getBoundingClientRect()])
       for (const [e, r] of b) {
         if (e.scrollWidth > e.clientWidth + 1) out.push(`${group} cut: ${e.textContent}`)
@@ -65,25 +62,26 @@ if (version < 98) {
 } else try {
   await there(() => document.querySelector('.tab-bar'))
   await look('convert')
-  for (const name of ['Clean', 'Formats', 'Settings']) { await tap('.tab-bar button', name); check(`${name} opens`, await page.evaluate((t) => document.querySelector('.tab-bar [aria-current]').textContent === t, name)); await look(name) }
-  await tap('.tab-bar button', 'Convert'); await put('png.png'); await look('a file')
-  await tap('.tile-more'); await look('all formats'); await back()
-  await tap('.tile', 'WEBP'); await tap('[aria-label^="Settings for"]')
-  await there(() => document.querySelector('.compare-before img')?.naturalWidth)
+  for (const name of ['Clean', 'Settings']) { await tap('.tab-bar a', name); check(`${name} opens`, await page.evaluate((t) => document.querySelector('.tab-bar [aria-current]').textContent === t, name)); await look(name) }
+  await tap('.tab-bar a', 'Convert'); await put('png.png'); await look('a file')
+  await tap('.chip', 'All'); await look('all formats'); await back()
+  await tap('.chip', 'WEBP'); await tap('.button-second', 'Options')
+  await there(() => document.querySelector('.sheet .compare-before img')?.naturalWidth)
   await look('settings')
-  check('both pictures are seen', await page.evaluate(() => [...document.querySelectorAll('.compare img')].every((i) => i.offsetWidth > 60 && i.offsetHeight > 60)))
-  await tap('[aria-label="Show on the whole screen"]'); await look('whole screen'); await back()
+  check('both pictures are seen', await page.evaluate(() => [...document.querySelectorAll('.sheet .compare img')].every((i) => i.offsetWidth > 60 && i.offsetHeight > 60)))
+  await tap('.sheet [aria-label="Show on the whole screen"]'); await look('whole screen'); await back()
   // A flick down on the handle closes the sheet.
-  for (const [type, y] of [['touchStart', 60], ...Array.from({ length: 12 }, (_, i) => ['touchMove', 60 + (i + 1) * 40]), ['touchEnd']]) { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 160, y }] : [] }); await page.waitForTimeout(16) }
+  const top = await page.evaluate(() => document.querySelector('.sheet').getBoundingClientRect().top) + 14
+  for (const [type, y] of [['touchStart', top], ...Array.from({ length: 12 }, (_, i) => ['touchMove', top + (i + 1) * 40]), ['touchEnd']]) { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 160, y }] : [] }); await page.waitForTimeout(16) }
   await page.waitForTimeout(700); check('a flick closes the sheet', await page.evaluate(() => !document.querySelector('dialog[open]')))
-  await tap('.button-pour'); await there(() => document.querySelector('[data-phase=done]')); await look('done')
+  await tap('.foot .button:last-child'); await there(() => document.querySelector('[data-phase=done]')); await look('done')
   check('no errors', !problems.length, [...new Set(problems)].join(' | '))
   for (const [file, to] of [['tiff.tif', 'JPG'], ['pdf.pdf', 'JPG'], ['jpg.jpg', 'PDF'], ['svg.svg', 'PNG'], ['mp4.mp4', 'MP3'], ['csv.csv', 'XLSX'], ['json.json', 'YAML'], ['zip.zip', '7Z'], ['ttf.ttf', 'WOFF2'], ['docx.docx', 'PDF']]) {
     await page.goto(url); await there(() => document.querySelector('.tab-bar')); await put(file)
-    if (await page.evaluate((t) => [...document.querySelectorAll('.tile')].some((e) => e.textContent.includes(t)), to)) await tap('.tile', to); else { await tap('.tile-more'); await tap('.menu-item', to) }
-    await tap('.button-pour')
-    const said = await (await there(() => { const m = document.querySelector('.job-meta')?.textContent ?? ''; return (/^Not/.test(m) || document.querySelector('[data-phase=done]')) && (m || ' ') }, null, 60000)).jsonValue()
-    check(`${file} to ${to}`, file === 'docx.docx' && version < 137 ? /newer Android System WebView/.test(said) : !/^Not/.test(said), said)
+    if (await page.evaluate((t) => [...document.querySelectorAll('.chip')].some((e) => e.textContent.includes(t)), to)) await tap('.chip', to); else { await tap('.chip', 'All'); await tap('.cell-format', to) }
+    await tap('.foot .button:last-child')
+    const said = await (await there(() => { const m = document.querySelector('main').dataset.phase; return /done|failed/.test(m) && (m === 'done' ? 'done' : document.querySelector('.empty').textContent) }, null, 60000)).jsonValue()
+    check(`${file} to ${to}`, file === 'docx.docx' && version < 137 ? /newer Android System WebView/.test(said) : said === 'done', said)
   }
 } catch (e) { check('ran to the end', false, e.message.split('\n')[0]) }
 console.log(`Chrome ${version}: ${good}/${all}`)

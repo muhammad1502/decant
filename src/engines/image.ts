@@ -4,7 +4,7 @@ import {
   type IMagickImage, type IMagickImageCollection,
 } from '@imagemagick/magick-wasm'
 import wasmUrl from '@imagemagick/magick-wasm/magick.wasm?url'
-import { engineBytes, type Stage } from './fetch'
+import { engineModule, type Stage } from './fetch'
 import { sizeText } from './size-text'
 import type { Settings } from '../settings'
 
@@ -26,7 +26,7 @@ export function psnr(a: ArrayLike<number>, b: ArrayLike<number>) {
   return a.length !== b.length ? 0 : sum ? 10 * Math.log10((255 * 255 * a.length) / sum) : 99
 }
 
-export const load = (stage: Stage) => (ready ??= engineBytes(wasmUrl, 'image', 15647232, stage).then((b) => initializeImageMagick(b)))
+export const load = (stage: Stage) => (ready ??= engineModule(wasmUrl, 'image', 15647232, stage).then((m) => initializeImageMagick(m)).catch((e) => { ready = undefined; throw e }))
 
 const NO_ALPHA = new Set(['JPEG', 'BMP', 'PPM', 'PGM', 'PBM', 'PNM', 'PFM', 'PCX', 'DCX', 'EPS', 'PS', 'HDR', 'CIN', 'WBMP', 'FITS', 'JNG', 'SUN', 'PALM', 'OTB', 'MTV', 'XBM'])
 const LOSSY = new Set(['JPEG', 'WEBP', 'AVIF', 'JXL', 'JP2', 'J2K', 'JNG'])
@@ -234,7 +234,7 @@ export async function convertImage(job: ImageJob, stage: Stage): Promise<Uint8Ar
         smallest = Infinity
         out = best()
       }
-      if (!out) throw new Error(`This picture can’t get under ${sizeText((s.asked ?? s.limitKB) * 1000)}. The smallest it reached was ${sizeText(smallest)}. ${s.shrink ? 'Allow a larger file.' : 'Turn on “May make the picture smaller”, or allow a larger file.'}`)
+      if (!out) throw new Error(`This picture can’t get under ${sizeText((s.asked ?? s.limitKB) * 1000)}. The smallest it reached was ${sizeText(smallest + (s.asked ? s.asked - s.limitKB : 0) * 1000)}. ${s.shrink ? 'Allow a larger file.' : 'Turn on “May make the picture smaller”, or allow a larger file.'}`)
       return out
     }
     if (s.smart && LOSSY.has(to)) {

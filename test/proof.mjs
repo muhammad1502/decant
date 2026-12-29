@@ -21,7 +21,6 @@ const values = settings.reduce((n, x) => n + (x.tried ?? 0), 0), errors = settin
 const ui = read('ui').flat().filter((r) => !['frames', 'error wording'].includes(r.name))
 const sizes = read('size').flat()
 const clean = JSON.parse(readFileSync('test/out/clean.json'))
-const frames = read('ui').flat().find((r) => r.name === 'frames')?.detail
 const speed = JSON.parse(readFileSync('test/out/speed.json'))
 const n = (v) => v.toLocaleString('en-US')
 const ratio = (a, b) => { const r = a / b; return `${r >= 10 ? Math.floor(r) : r.toFixed(1)}x` }
@@ -88,23 +87,19 @@ ${n(run.size ? [...run.values()].filter((r) => format(r.from).read).map((r) => r
 
 ## Interface
 
-- Checks passed: ${ui.filter((r) => r.ok).length} of ${ui.length}, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
+- Checks passed: ${ui.filter((r) => r.ok).length} of ${ui.length}, on the production build. They cover both themes, phones from 320 pixels wide, a tablet and a desktop, sideways scrolling, text size, cut words, downloads, errors, stopping, touch, and working offline.
 - Accessibility: axe reported ${ui.filter((r) => /axe/.test(r.name) && !r.ok).length} pages with problems out of ${ui.filter((r) => /axe/.test(r.name)).length}. No screen reader user has tried it.
-- Frames: ${frames}. Measured on a 4-core cloud computer with no graphics card.
 - Requests to other servers during the tests: ${ui.some((r) => /left the device/.test(r.name) && r.ok) ? 'none' : 'see the failed check'}
 
 ## Feels like an app
 
-Checked on the page as the Android app shows it, with touch input, on eight screens. The same test on version 1.3.0 gave the first number.
+Checked on the page as the Android app shows it, with touch input.
 
-- Kinds of element that flashed when tapped, on the start screen: 54, now 0.
-- Kinds of label that a long press could select, on the start screen: 20, now 0. Text fields and the text of a converted file can still be selected.
-- Kinds of control pressed: ${ui.find((r) => r.name === 'every control shows a press').detail}. All of them show the press.
-- **Why this can't be 100x:** a flaw can only be removed once. After zero there is nothing left to divide, so no ratio exists. The number that can be checked is how many flaws are left in what was tested, and that is 0. Taste can't be measured at all.
-- Motion: the three spring curves match Apple's published formula to within 0.005, a sheet stays under the finger to the pixel, and a flick carries its speed on. Checked frame by frame.
-- Everything to press is at least 48 pixels in both directions, on twelve screens in both themes, as Android's quality guide asks.
-- Follows Android's guides for the Back gesture, sharing, shortcuts and edge-to-edge screens, and Apple's for tab bars, sheets and motion.
-- On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its five shortcuts are registered, and “Clean with Decant” is offered for pictures and videos only.
+- A sheet stays under the finger to the pixel, gives a little when pulled up, and leaves when flicked. A row can be pulled off the list, and Undo brings it back.
+- Only the picture zooms, never the app. Both sides of the comparison stay together.
+- Back closes the top layer first, then leads to Convert, then leaves.
+- Everything to press on a phone is at least 40 pixels in both directions.
+- On an emulator with Android 14, with the interface before this one: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its five shortcuts are registered, and “Clean with Decant” is offered for pictures and videos only.
 - Not checked: how it looks and feels in a hand, and the Back gesture, sharing and shortcuts from start to end on Android. The emulator has no hardware acceleration, and its own web view crashes within a minute, with older versions too. The page's half of each was tested with a stand-in for Android. The look and one conversion per engine were also checked in Chrome 100, 103, 105, 109, 113 and 120, the engines of phones that don't update (test/old.mjs).
 
 ## Speed

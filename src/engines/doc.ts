@@ -14,7 +14,7 @@ import interB from '@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf?url'
 import mono from '@expo-google-fonts/noto-sans-mono/400Regular/NotoSansMono_400Regular.ttf?url'
 import math from '@expo-google-fonts/noto-sans-math/400Regular/NotoSansMath_400Regular.ttf?url'
 import arabic from '@expo-google-fonts/noto-naskh-arabic/400Regular/NotoNaskhArabic_400Regular.ttf?url'
-import { engineBytes, type Stage } from './fetch'
+import { engineBytes, engineModule, type Stage } from './fetch'
 import type { Settings } from '../settings'
 
 type Pandoc = Awaited<ReturnType<typeof createPandocInstance>>
@@ -32,7 +32,7 @@ const loadTypst = (stage: Stage) =>
   (typst ??= (async () => {
     const fonts = [serif, serifI, serifB, sans, sansI, sansB, inter, interI, interB, mono, math, arabic]
     const [wasm, ...faces] = await Promise.all([
-      engineBytes(typstUrl, 'PDF', 28325178, stage),
+      engineModule(typstUrl, 'PDF', 28325178, stage),
       ...fonts.map((u) => engineBytes(u, 'PDF', 0, () => {})),
     ])
     await initTypst({ module_or_path: wasm })

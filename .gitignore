@@ -12,3 +12,4 @@ android/app/build/
 android/key.properties
 android/*.jks
 android/local.properties
+.cloudflare/

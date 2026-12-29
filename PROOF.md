@@ -36,7 +36,7 @@ Passing means the file was made, is not empty, and starts with the right signatu
 - Tested: 113 different settings, in 915 places across 61 conversions, with 1,745 values tried
 - Errors: 0
 - Shown to change the result in at least one conversion: 112 of 113
-- Tested here with no visible change: keepProfile. (`openWith` is the password for a locked archive. The interface tests cover it.)
+- Tested here with no visible change: openWith. (`openWith` is the password for a locked archive. The interface tests cover it.)
 - Not tested: track
 
 ## File size
@@ -56,34 +56,30 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 ## Interface
 
-- Checks passed: 475 of 475, on the production build. They cover both themes, widths from 320 to 1920 pixels, sideways scrolling, text size, one-line buttons, focus, all nine transitions, downloads, errors, stopping, touch, and working offline.
-- Accessibility: axe reported 0 pages with problems out of 37. No screen reader user has tried it.
-- Frames: hero 60 fps, converting 60 fps. Measured on a 4-core cloud computer with no graphics card.
+- Checks passed: 557 of 557, on the production build. They cover both themes, phones from 320 pixels wide, a tablet and a desktop, sideways scrolling, text size, cut words, downloads, errors, stopping, touch, and working offline.
+- Accessibility: axe reported 0 pages with problems out of 85. No screen reader user has tried it.
 - Requests to other servers during the tests: none
 
 ## Feels like an app
 
-Checked on the page as the Android app shows it, with touch input, on eight screens. The same test on version 1.3.0 gave the first number.
+Checked on the page as the Android app shows it, with touch input.
 
-- Kinds of element that flashed when tapped, on the start screen: 54, now 0.
-- Kinds of label that a long press could select, on the start screen: 20, now 0. Text fields and the text of a converted file can still be selected.
-- Kinds of control pressed: 18. All of them show the press.
-- **Why this can't be 100x:** a flaw can only be removed once. After zero there is nothing left to divide, so no ratio exists. The number that can be checked is how many flaws are left in what was tested, and that is 0. Taste can't be measured at all.
-- Motion: the three spring curves match Apple's published formula to within 0.005, a sheet stays under the finger to the pixel, and a flick carries its speed on. Checked frame by frame.
-- Everything to press is at least 48 pixels in both directions, on twelve screens in both themes, as Android's quality guide asks.
-- Follows Android's guides for the Back gesture, sharing, shortcuts and edge-to-edge screens, and Apple's for tab bars, sheets and motion.
-- On an emulator with Android 14: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its five shortcuts are registered, and “Clean with Decant” is offered for pictures and videos only.
+- A sheet stays under the finger to the pixel, gives a little when pulled up, and leaves when flicked. A row can be pulled off the list, and Undo brings it back.
+- Only the picture zooms, never the app. Both sides of the comparison stay together.
+- Back closes the top layer first, then leads to Convert, then leaves.
+- Everything to press on a phone is at least 40 pixels in both directions.
+- On an emulator with Android 14, with the interface before this one: it installs, opens without an error, is listed in the Share menu for pictures, videos, PDFs and text, and its five shortcuts are registered, and “Clean with Decant” is offered for pictures and videos only.
 - Not checked: how it looks and feels in a hand, and the Back gesture, sharing and shortcuts from start to end on Android. The emulator has no hardware acceleration, and its own web view crashes within a minute, with older versions too. The page's half of each was tested with a stand-in for Android. The look and one conversion per engine were also checked in Chrome 100, 103, 105, 109, 113 and 120, the engines of phones that don't update (test/old.mjs).
 
 ## Speed
 
-First page: 432 KB before compression, drawn after 114 ms from a local server.
+First page: 165 KB before compression, drawn after 292 ms from a local server.
 
 | Conversion | First time | After that |
 |---|---|---|
-| 12 megapixel JPEG to PNG | 0.5 s | 0.3 s |
-| One-page Markdown to PDF | 0.8 s | 0.1 s |
-| Word to PDF | 0.4 s | 0.1 s |
+| 12 megapixel JPEG to PNG | 0.3 s | 0.2 s |
+| One-page Markdown to PDF | 0.6 s | 0.0 s |
+| Word to PDF | 0.5 s | 0.1 s |
 | 3 second MP4 to WebM | 0.2 s | 0.1 s |
 | 3 second MP3 to M4A | 0.1 s | 0.0 s |
 

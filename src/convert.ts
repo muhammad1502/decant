@@ -1,5 +1,7 @@
 import { CLEANS_IN_PLACE, format, isClean, type Format } from './formats'
 import { run, warm } from './engines/pool'
+import { quickMediaFits, quickPair } from './engines/quick'
+import { quickImage } from './engines/quick-image'
 import { defaultsFor, type Settings } from './settings'
 import type { Stage } from './engines/fetch'
 
@@ -42,6 +44,8 @@ export function prepare(from: Format, to: Format, count = 1) {
   // On a connection that is counting bytes, wait until the person really asks.
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
   const picture = from.family === 'image'
+  // The browser does these by itself, so there is nothing to download.
+  if (quickPair(from.id, to.id) || quickImage(from.reader, to.id === 'pdf' ? 'JPEG' : to.writer, defaultsFor(from, to))) return
   if (from.engine === 'media' || from.engine === 'subs' || to.family === 'video' || to.id === 'apng') void import('./engines/media').then((m) => m.warmMedia())
   else if (picture || to.family === 'image') warm('image', count)
   const typeset = ['doc', 'sheet', 'data'].includes(from.engine) && (to.id === 'pdf' || to.family === 'image')
@@ -68,12 +72,18 @@ export async function convert(file: File, from: Format, to: Format, s: Settings,
   const bytes = async () => new Uint8Array(await file.arrayBuffer())
   const title = stem(file.name)
   const notes: string[] = []
-  const image = (b: Uint8Array, a: string, z: string, set = s) => run('image', { bytes: b, from: a, to: z, settings: set }, stage, signal).catch((e: Error) => {
+  const image = async (b: Uint8Array, a: string, z: string, set = s) => (quickImage(a, z, set) && await run('drawImage', { bytes: b, from: a, to: z, settings: set }, stage, signal)) || run('image', { bytes: b, from: a, to: z, settings: set }, stage, signal).catch((e: Error) => {
     // The engine names its own source files in its errors, which helps nobody.
     if (!/ @ (error|fatal)\//.test(e.message)) throw e
     throw new Error(/Header|Corrupt|InsufficientImageData|UnexpectedEndOfFile|NoDecodeDelegate/i.test(e.message) ? `This picture is damaged, or it isn’t really a ${from.label} file.` : `This picture could not be saved as ${to.label}. (${e.message.split(' ')[0]})`)
   })
-  const media = async (f: Blob, a: Format, z: Format, set = s) => (await import('./engines/media')).convertMedia(f, a, z, set, stage, signal)
+  const media = async (f: Blob, a: Format, z: Format, set = s) => {
+    if (quickMediaFits(a.id, z.id, set)) {
+      const quick = await run('quickMedia', { file: f, same: a.id === z.id, to: z.id, settings: set }, stage, signal).catch((e) => { if (signal.aborted || /^The clip /.test(e.message)) throw e; return null })
+      if (quick?.length) return [{ suffix: '', bytes: quick }]
+    }
+    return (await import('./engines/media')).convertMedia(f, a, z, set, stage, signal)
+  }
   const done = (parts: Part[], media: Record<string, Uint8Array> = {}): Result => ({
     outputs: [
       ...parts.map((p) => ({ name: `${title}${p.suffix}.${to.exts[0]}`, blob: new Blob([p.bytes as BlobPart], { type: to.mime }), format: to })),

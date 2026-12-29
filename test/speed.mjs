@@ -22,7 +22,7 @@ const run = async (files, label) => {
   for (let i = 0; i < 3; i++) {
     await page.locator('input[type=file]').evaluate((e) => { e.value = '' })
     await page.setInputFiles('input[type=file]', files); await page.waitForTimeout(1500)
-    const t = await page.evaluate(async () => { const t = performance.now(); document.querySelector('.button-pour').click(); await new Promise((ok) => { const f = () => (document.querySelector('.button-pour').dataset.phase === 'done' ? ok() : requestAnimationFrame(f)); f() }); return performance.now() - t })
+    const t = await page.evaluate(async () => { const t = performance.now(); [...document.querySelectorAll('.app > .side .foot .button')].at(-1).click(); await new Promise((ok) => { const f = () => (document.querySelector('main').dataset.phase === 'done' ? ok() : requestAnimationFrame(f)); f() }); return performance.now() - t })
     if (t < 5) throw new Error(label + ' did not run')
     times.push(Math.round(t))
   }

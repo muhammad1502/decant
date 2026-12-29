@@ -1,5 +1,4 @@
 import { defineConfig, type Plugin } from 'vite'
-import react from '@vitejs/plugin-react'
 
 // Shared memory, which the multi-core video engine needs, is only allowed with these headers.
 const headers = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }
@@ -18,7 +17,8 @@ const contentPolicy: Plugin = {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), contentPolicy],
+  plugins: [contentPolicy],
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   worker: { format: 'es' },
   build: {
     // For phones that never update their web view. On anything older theme-init.js asks for an update.

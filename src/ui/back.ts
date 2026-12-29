@@ -13,13 +13,13 @@ export const backGesture = {
     if (!el) return
     el.style.transition = 'none'
     el.style.transformOrigin = '50% 100%'
-    el.style.scale = `${1 - 0.1 * progress}`
+    el.style.transform = `scale(${1 - 0.1 * progress})`
   },
   cancel() {
     const el = sheet()
     if (!el) return
-    el.style.transition = 'scale var(--snappy)'
-    el.style.scale = ''
+    el.style.transition = 'transform 0.3s'
+    el.style.transform = 'none'
   },
   /** Returns 'key' when only a real Escape key can close what is open: the browser's own dropdown list. */
   go(): 'key' | 'done' | 'leave' {
@@ -27,13 +27,7 @@ export const backGesture = {
     if (CSS.supports('selector(select:open)') && document.querySelector('select:open')) { this.cancel(); return 'key' }
     if (el?.matches('dialog')) el.dispatchEvent(new Event('cancel', { cancelable: true }))
     else if (el) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    else if (back) {
-      // The finger has already moved the screen, so it does not slide away a second time.
-      const root = document.documentElement
-      root.dataset.still = ''
-      back.click()
-      delete root.dataset.still
-    }
+    else if (back) back.click()
     else return 'leave'
     return 'done'
   },

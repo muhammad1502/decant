@@ -8,7 +8,7 @@ import type { Settings } from '../settings'
 import { mediaArgs, outputLength, type Probe } from './media-args'
 import { sized, withSize } from './media-size'
 import { sizeText } from './size-text'
-import type { Stage } from './fetch'
+import { engineCached, type Stage } from './fetch'
 
 let engine: FFmpeg | undefined
 let queue: Promise<unknown> = Promise.resolve()
@@ -20,18 +20,23 @@ export function exclusive<T>(work: () => Promise<T>): Promise<T> {
   return next
 }
 
-async function load(stage: Stage) {
+/** The file that waits for the engine. It is told about a download that began before it, too. */
+let waiting: Stage = () => {}
+async function load() {
   if (engine?.loaded) return engine
+  const stage: Stage = (text, part) => waiting(text, part)
   stage('Loading the video engine')
   engine = new FFmpeg()
   // Android web views can't share memory, so the app leaves the multi-core engine out.
-  await engine.load(self.crossOriginIsolated && !('DecantAndroid' in self)
+  const many = self.crossOriginIsolated && !('DecantAndroid' in self)
+  await engineCached(new URL(many ? wasmMtUrl : wasmUrl, location.href).href, 'video', many ? 32917582 : 34716119, stage)
+  await engine.load(many
     ? { coreURL: new URL(coreMtUrl, location.href).href, wasmURL: new URL(wasmMtUrl, location.href).href }
     : { coreURL: new URL(coreUrl, location.href).href, wasmURL: new URL(wasmUrl, location.href).href })
   return engine
 }
 
-export const warmMedia = () => exclusive(() => load(() => {})).catch(() => {})
+export const warmMedia = () => exclusive(load).catch(() => {})
 
 const fraction = (r = '0/1') => { const [a, b] = r.split('/').map(Number); return b ? a / b : 0 }
 
@@ -58,9 +63,10 @@ function explain(log: string[]) {
 }
 
 export function convertMedia(file: Blob, from: Format, to: Format, s: Settings, stage: Stage, signal: AbortSignal): Promise<{ suffix: string; bytes: Uint8Array }[]> {
+  if (!engine?.loaded) waiting = stage
   return exclusive(async () => {
     signal.throwIfAborted()
-    const ff = await load(stage)
+    const ff = await load()
     const log: string[] = []
     let length = 0
     const onLog = ({ message }: { message: string }) => { log.push(message); if (log.length > 200) log.shift() }

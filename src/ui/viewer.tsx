@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { calm } from './liquid'
-import { Icon } from './motion'
-import { project, rubber } from './spring'
+import type { ComponentChildren, TargetedPointerEvent as PointerEvent } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { Icon } from './parts'
+import { calm, project, rubber } from './spring'
 import { feel } from './store'
 
 const SLOP = 6, HOLD = 350, TWICE = 300
@@ -14,7 +14,7 @@ interface Pictures { before?: string; after: string; alt: string; page?: boolean
  * where it is on the screen, so the same spot can be compared closely. Two fingers zoom, a double tap goes to the real pixels,
  * and holding shows the whole original.
  */
-export function Viewer({ before, after, alt, page, loading, onCloser, children }: Pictures & { children?: ReactNode }) {
+export function Viewer({ before, after, alt, page, loading, onCloser, onShape, children }: Pictures & { onShape?: (ratio: number) => void; children?: ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null)
   const shape = useRef(1)
   // How large, how far from the middle, and where the line is as a part of the width.
@@ -169,7 +169,7 @@ export function Viewer({ before, after, alt, page, loading, onCloser, children }
     const el = box.current!
     const watch = new ResizeObserver(() => { settle(); el.removeAttribute('data-settle') })
     watch.observe(el)
-    // A trackpad pinch arrives as a wheel with Ctrl. React can't stop the page from zooming too.
+    // A trackpad pinch arrives as a wheel with Ctrl. A passive listener can't stop the page from zooming too.
     const wheel = (e: WheelEvent) => {
       const a = at.current
       if (e.ctrlKey) zoom(a.s * Math.exp(-e.deltaY / 100), ...place(e))
@@ -185,7 +185,7 @@ export function Viewer({ before, after, alt, page, loading, onCloser, children }
   const picture = (src: string, name: string, main = false) => (
     <img src={src} alt={name} draggable={false} onLoad={(e) => {
       const { naturalWidth: w, naturalHeight: h } = e.currentTarget, ratio = w && h ? w / h : 1
-      if (main) shape.current = ratio
+      if (main) { shape.current = ratio; onShape?.(ratio) }
       settle()
       box.current!.removeAttribute('data-settle')
     }} />
@@ -196,8 +196,8 @@ export function Viewer({ before, after, alt, page, loading, onCloser, children }
       {before && <>
         <div className="compare-before">{picture(before, 'Before converting')}</div>
         <span className="compare-tag" aria-hidden="true">Before</span><span className="compare-tag compare-tag-after" aria-hidden="true">After</span>
-        <span className="compare-line" aria-hidden="true" />
-        <input type="range" min={0} max={100} value={cut} onChange={(e) => { const { W, l, r } = sizes(); at.current.cut = (l + ((r - l) * Number(e.target.value)) / 100) / W; draw() }} aria-label="Compare before and after" />
+        <span className="compare-line" aria-hidden="true"><i><Icon name="convert" size={18} /></i></span>
+        <input type="range" min={0} max={100} value={cut} onInput={(e) => { const { W, l, r } = sizes(); at.current.cut = (l + ((r - l) * Number(e.currentTarget.value)) / 100) / W; draw() }} aria-label="Compare before and after" />
       </>}
       <div className="compare-tools">
         <button type="button" onClick={() => toggle()} aria-label={`${scale}×, ${scale > 1 ? 'show the whole picture' : 'zoom in'}`}><span>{loading ? 'Loading detail' : `${scale}×`}</span></button>
@@ -226,7 +226,6 @@ export function FullScreen({ from, onClose, ...pictures }: Pictures & { from: HT
     bar.content = '#070c0b'
     return () => { bar.content = was }
   }, [])
-  // React passes both events on to the sheet this is in, which would close as well.
   return (
     <dialog ref={dialog} className="full" aria-label="Preview on the whole screen" onClose={(e) => { e.stopPropagation(); onClose() }} onCancel={(e) => { e.preventDefault(); e.stopPropagation(); close() }}>
       <Viewer {...pictures}><button type="button" onClick={close} aria-label="Close the whole screen"><span><Icon name="close" /></span></button></Viewer>

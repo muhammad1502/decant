@@ -10,7 +10,7 @@ const most = /Android|iPhone|iPad/.test(navigator.userAgent) ? ((navigator as { 
 const lanes: Record<string, Lane> = {}
 /** Pictures run side by side. The document engine holds a lot of memory, so it gets one worker. */
 const laneFor = (fn: Fn) => {
-  const name = fn === 'image' ? 'image' : fn === 'doc' ? 'doc' : 'light'
+  const name = fn === 'image' || fn === 'drawImage' ? 'image' : fn === 'doc' ? 'doc' : fn === 'quickMedia' ? 'media' : 'light'
   return (lanes[name] ??= { size: name === 'image' ? Math.max(1, Math.min(most, cores >> 1)) : 1, idle: [], busy: 0, waiting: [] })
 }
 
