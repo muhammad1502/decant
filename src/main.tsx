@@ -70,6 +70,14 @@ if (isApp) {
   document.addEventListener('click', (e) => { if ((e.target as Element).closest?.('[role=switch], [role=radio], .chip, .heart, .tab-bar a')) feel('tick') })
 }
 
+// A slider jumps to the finger at once, even when the finger is only there to scroll. When the browser takes the touch for scrolling, the slider goes back.
+let held: { slider: HTMLInputElement; value: string } | undefined
+document.addEventListener('pointerdown', (e) => { const t = e.target; held = t instanceof HTMLInputElement && t.type === 'range' ? { slider: t, value: t.value } : undefined }, true)
+document.addEventListener('pointercancel', () => {
+  if (held && held.slider.value !== held.value) { held.slider.value = held.value; held.slider.dispatchEvent(new Event('input', { bubbles: true })) }
+  held = undefined
+}, true)
+
 if (android) {
   Object.assign(window, { decantBack: backGesture, decantReceive: receive, decantNight: phoneTheme })
   void receive()

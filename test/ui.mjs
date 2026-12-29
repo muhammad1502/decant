@@ -364,6 +364,16 @@ const suites = {
     }
     await page.getByRole('button', { name: 'Options' }).tap(); await page.waitForTimeout(80); await page.getByRole('button', { name: 'Done', exact: true }).tap()
     check('a sheet can be closed while it still moves', await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 700 }).then(() => true, () => false))
+    // A scroll that starts on a slider once turned the brightness down to -73, and the photo came out black.
+    await page.waitForTimeout(500); await page.getByRole('button', { name: 'Options' }).tap(); await page.waitForTimeout(700); await page.getByRole('button', { name: 'Show all settings' }).tap(); await page.waitForTimeout(400)
+    for (const name of ['Quality', 'Brightness', 'Contrast']) {
+      const slider = page.locator('.sheet .row-range', { hasText: name }).locator('input'), spot = async () => { await slider.evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(400); const r = await slider.boundingBox(); return [r.x + r.width * 0.15, r.y + r.height / 2, r] }
+      const was = await slider.inputValue(); let [x, y, r] = await spot()
+      await drag(x, y, 6, -200); check(`${name}: scrolling over the slider scrolls, and changes nothing`, (await slider.inputValue()) === was && (await slider.boundingBox()).y < r.y - 50, `${was} ${await slider.inputValue()}, moved ${(await slider.boundingBox()).y - r.y}`)
+      ;[x, y, r] = await spot(); await drag(x, y, r.width * 0.5, 4); const now = Number(await slider.inputValue()), full = Number(await slider.getAttribute('max')) - Number(await slider.getAttribute('min'))
+      check(`${name}: sliding sideways still works`, Math.abs(now - (Number(await slider.getAttribute('min')) + full * 0.65)) < full * 0.06, now)
+    }
+    await page.getByRole('button', { name: 'Reset', exact: true }).tap(); await page.getByRole('button', { name: 'Done', exact: true }).tap(); await page.waitForTimeout(600)
     await add(page, 'png.png', 'mp4.mp4'); const all = await names(page), at = await page.locator('.file').nth(1).boundingBox(), mid = at.y + at.height / 2
     await drag(300, mid, -60, 0); check('a short pull changes nothing', (await names(page)).length === 3 && !(await page.locator('dialog[open]').count()))
     await drag(330, mid, -260, 0); check('a long pull takes a file off', (await names(page)).join() === [all[0], all[2]].join(), await names(page))
