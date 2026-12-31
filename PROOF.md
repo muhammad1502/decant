@@ -56,7 +56,7 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 ## Interface
 
-- Checks passed: 889 of 889, on the production build. They cover both themes, phones from 320 pixels wide, a tablet and a desktop, sideways scrolling, text size, cut words, downloads, errors, stopping, touch, and working offline.
+- Checks passed: 979 of 979, on the production build. They cover both themes, phones from 320 pixels wide, a tablet and a desktop, sideways scrolling, text size, cut words, downloads, errors, stopping, touch, and working offline.
 - Accessibility: axe reported 0 pages with problems out of 103. No screen reader user has tried it.
 - Requests to other servers during the tests: none. The tests run a local copy. The hosted one also contacts Cloudflare's visit counter, and test/counter.mjs checks what it sends
 
@@ -65,6 +65,7 @@ Passing means the file was made, is not empty, and starts with the right signatu
 Checked on the page as the Android app shows it, with touch input.
 
 - A sheet stays under the finger to the pixel, gives a little when pulled up, and leaves when flicked. A row can be pulled off the list, and Undo brings it back.
+- Lists, sheets and pages start at the button or row that opened them, go back into it, and rest within 0.3 s. A second press turns them around. With reduced motion they only fade. On a processor slowed down 6 times the slowest picture during a movement took 37 ms.
 - Only the picture zooms, never the app. Both sides of the comparison stay together.
 - Back closes the top layer first, then leads to Convert, then leaves.
 - Everything to press on a phone is at least 40 pixels in both directions.
@@ -87,6 +88,6 @@ These were not compared with another app. On a real connection the first use als
 
 ## Not tested at all
 
-- Real phones, and Safari itself. The totals here are from desktop Chrome. The Back and everyday checks also pass in Firefox and in WebKit, the engine of Safari.
+- Real phones, and Safari itself. The totals here are from desktop Chrome. The Back, everyday and movement checks also pass in Firefox and in WebKit, the engine of Safari.
 - Files near the 2 GB limit, and long videos
 - Whether anyone finds it easier, faster or nicer than another converter

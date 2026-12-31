@@ -74,7 +74,9 @@ if (version < 98) {
   const top = await page.evaluate(() => document.querySelector('.sheet').getBoundingClientRect().top) + 14
   for (const [type, y] of [['touchStart', top], ...Array.from({ length: 12 }, (_, i) => ['touchMove', top + (i + 1) * 40]), ['touchEnd']]) { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 160, y }] : [] }); await page.waitForTimeout(16) }
   await page.waitForTimeout(700); check('a flick closes the sheet', await page.evaluate(() => !document.querySelector('dialog[open]')))
-  await tap('.foot .button:last-child'); await there(() => document.querySelector('[data-phase=done]')); await look('done')
+  // Chrome sometimes ignores a tap that comes straight after a made-up flick.
+  await tap('.foot .button:last-child'); if (await page.evaluate(() => document.querySelector('[data-phase=ready]'))) await tap('.foot .button:last-child')
+  await there(() => document.querySelector('[data-phase=done]')); await look('done')
   check('no errors', !problems.length, [...new Set(problems)].join(' | '))
   for (const [file, to] of [['tiff.tif', 'JPG'], ['pdf.pdf', 'JPG'], ['jpg.jpg', 'PDF'], ['svg.svg', 'PNG'], ['mp4.mp4', 'MP3'], ['csv.csv', 'XLSX'], ['json.json', 'YAML'], ['zip.zip', '7Z'], ['ttf.ttf', 'WOFF2'], ['docx.docx', 'PDF']]) {
     await page.goto(url); await there(() => document.querySelector('.tab-bar')); await put(file)

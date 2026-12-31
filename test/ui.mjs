@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|motion|back|habits|offline|download>. Build first.
+// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|motion|grow|back|habits|offline|download>. Build first.
 // ENGINE=firefox or ENGINE=webkit (Safari's engine) runs a suite there: npx playwright-core install firefox webkit
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -53,6 +53,8 @@ const quiet = (page) => {
   check('no errors on the page', !page.problems.length, [...new Set(page.problems)].join(' | '))
 }
 const audit = async (page, name, press = 0) => {
+  // A message that is just leaving is not judged by its half-faded words.
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].every((e) => /^[01]$/.test(getComputedStyle(e).opacity)))
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   check(`${name}: nothing scrolls sideways`, wide <= 0, wide)
   const found = await page.evaluate((press) => {
@@ -98,7 +100,7 @@ const suites = {
   async looks() {
     const see = async (name, options, press) => {
       const page = await open(options), phone = !!options.isMobile, step = (s, p = press) => audit(page, `${name} ${s}`, p)
-      const go = async (hash) => { await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(300) }
+      const go = async (hash) => { await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(500) }
       check(`${name}: theme follows the system`, (await page.evaluate(() => document.documentElement.dataset.theme)) === (options.colorScheme ?? 'light'))
       await step('start')
       await add(page, 'jpg.jpg'); await step('one file')
@@ -114,7 +116,7 @@ const suites = {
       await page.keyboard.press('Escape'); await page.waitForTimeout(500)
       await go('clean'); await step('Clean'); await add(page, 'test/out/clean/meta.jpg'); await step('details found')
       await page.getByRole('button', { name: /^All details/ }).click(); await page.waitForTimeout(500); await step('all details'); await page.keyboard.press('Escape'); await page.waitForTimeout(500)
-      await run(page); await step('cleaned')
+      await run(page); await page.waitForTimeout(500); await step('cleaned')
       await go('settings'); await step('Settings'); await go('formats'); await step('Formats')
       check(`${name}: no errors on the page`, !page.problems.length, page.problems.join(' | '))
       await page.context().close()
@@ -191,7 +193,7 @@ const suites = {
     check('Dark is kept', (await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark')
     check('the bar of the browser gets the color of the page', await page.evaluate(() => { const c = document.createElement('i'); c.style.color = document.querySelector('meta[name=theme-color]').content; return c.style.color === getComputedStyle(document.body).backgroundColor }))
     await page.getByRole('radio', { name: 'Match device' }).click(); check('and Match device goes back', (await page.evaluate(() => document.documentElement.dataset.theme)) === 'light')
-    await page.locator('a, button', { hasText: 'All formats' }).click(); await page.getByPlaceholder(/^Search/).fill('heic'); await page.waitForTimeout(200)
+    await page.locator('a, button', { hasText: 'All formats' }).click(); await page.getByPlaceholder(/^Search/).fill('heic'); await page.waitForTimeout(400)
     check('search finds a format', /HEIC/.test(await page.locator('.page').textContent()) && (await page.locator('.cell-format, .page .cell').count()) <= 3)
     await page.getByPlaceholder(/^Search/).fill('avif'); await page.locator('.heart').first().click(); await again(page)
     await page.evaluate(() => { location.hash = 'convert' }); await add(page, 'jpg.jpg')
@@ -288,13 +290,68 @@ const suites = {
     check('the top pill is under the chosen place', (await seg()) === (await on())); await wide.locator('.segment a', { hasText: 'Clean' }).click(); await wide.waitForTimeout(450); check('and follows it', (await seg()) === (await on()), `${await seg()} ${await on()}`)
     await wide.locator('header a[href="#settings"]').click(); await wide.waitForTimeout(100); check('and is gone in Settings', !(await wide.locator('.segment .tabs-pill').isVisible())); await wide.locator('.segment a', { hasText: 'Convert' }).click()
     await add(wide, 'jpg.jpg', 'png.png'); const all = wide.getByRole('button', { name: /^All \d+ formats/ }); await all.click()
-    const from = await wide.evaluate(() => { const m = document.querySelector('.menu'), b = document.querySelector('.menu').previousElementSibling.querySelector('[aria-haspopup]').getBoundingClientRect(); return Math.abs(parseFloat(getComputedStyle(m).transformOrigin.split(' ')[1]) + parseFloat(m.style.top) - (b.top + b.height / 2)) })
-    check('the menu grows from its button', from < 1, from); await wide.keyboard.press('Escape'); await wide.waitForTimeout(250); check('Escape closes it, and the button has the focus', !(await wide.locator('.menu').count()) && await all.evaluate((e) => e === document.activeElement))
+    await wide.keyboard.press('Escape'); await wide.waitForTimeout(400); check('Escape closes it, and the button has the focus', !(await wide.locator('.menu').count()) && await all.evaluate((e) => e === document.activeElement))
     await chip(wide, 'WEBP').click(); await showAll(wide)
     const knob = wide.getByRole('switch').first(), size = () => knob.evaluate((e) => getComputedStyle(e, '::after').width); await knob.scrollIntoViewIfNeeded(); const r = await knob.boundingBox(); await wide.mouse.move(r.x + 26, r.y + 16); await wide.mouse.down(); await wide.waitForTimeout(250); const held = await size(); await wide.mouse.up(); await wide.waitForTimeout(400)
     check('a held switch gets wider, then round again', held === '32px' && (await size()) === '26px', `${held} ${await size()}`)
     const calm = await open({ ...PHONE, reducedMotion: 'reduce' }); await calm.locator('.tab-bar a', { hasText: 'Settings' }).tap(); await calm.waitForTimeout(40); check('with reduced motion the pill is there at once', x(await box(calm, '.tab-pill')) === 268, await box(calm, '.tab-pill'))
     for (const p of [page, wide, calm]) quiet(p)
+  },
+
+  /** Figma section 15. Each movement is stopped and looked at, so the speed of this computer does not matter. */
+  async grow() {
+    // Presses, then holds every movement at `t` milliseconds and measures what is asked for.
+    const film = (page, press, times, what) => page.evaluate(async ([press, times, what]) => {
+      const box = (s) => { const e = [...document.querySelectorAll(s)].at(-1); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect(), [t, x, b, l] = (c.clipPath.match(/^inset\((.*?)( round|\))/)?.[1].split(' ').map(parseFloat) ?? [0]).flatMap((n, _, a) => a.length === 1 ? [n, n, n, n] : [n]); const [top, right = top, bottom = top, left = right] = c.clipPath === 'none' ? [0] : [t, x, b, l]; return { x: r.left + left, y: r.top + top, w: r.width - left - right, h: r.height - top - bottom, o: +c.opacity } }
+      const from = box(press); [...document.querySelectorAll(press)].at(-1).click(); await new Promise((r) => setTimeout(r))
+      const all = document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity); all.forEach((a) => a.pause())
+      const seen = times.map((t) => { all.forEach((a) => { a.currentTime = t }); return Object.fromEntries(Object.entries(what).map(([k, s]) => [k, box(s)])) })
+      const longest = Math.max(...all.map((a) => a.effect.getComputedTiming().endTime)); all.forEach((a) => a.play())
+      return { from, seen, longest }
+    }, [press, times, what])
+    const near = (a, b, by = 2) => a && b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= by), said = (...a) => JSON.stringify(a), rest = (page) => page.waitForTimeout(650)
+    const clear = async (page, name) => { await rest(page); const left = await page.evaluate(() => [...[...document.querySelectorAll('[data-ghost], .shade, [data-over], [style*="opacity: 0"]')].map((e) => e.outerHTML.slice(0, 120)), ...document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity && !a.effect.target.closest('.preview-stage')).map((a) => `${a.effect.target.className} ${a.animationName ?? a.transitionProperty ?? ''} ${a.currentTime}`)]); check(`${name}: nothing is left behind`, !left.length, left) }
+    for (const [name, options] of [['phone', PHONE], ['small phone', { ...PHONE, viewport: { width: 320, height: 640 } }]]) {
+      const page = await open(options); await add(page, 'jpg.jpg'); await page.waitForTimeout(500)
+      for (const [what, button] of [['the format list', '.chip[aria-haspopup]'], ['Options', '.buttons > .button-second']]) {
+        const a = await film(page, button, [0, 60, 1000], { sheet: 'dialog[open]' }), [start, mid, end] = a.seen.map((s) => s.sheet)
+        check(`${name}, ${what}: starts at its button`, near(start, a.from), said(start, a.from)); check(`${name}, ${what}: is between the two halfway`, mid.h > start.h && mid.h < end.h && mid.y < start.y && mid.y > end.y, said(start, mid, end)); check(`${name}, ${what}: at rest within 0.3 s`, a.longest <= 300, a.longest)
+        await clear(page, `${name}, ${what} open`); const b = await film(page, '.sheet-done', [0, 255], { sheet: '.sheet[data-ghost]' })
+        check(`${name}, ${what}: goes back into it`, near(b.seen[0].sheet, end) && near(b.seen[1].sheet, a.from, 6), said(b.seen, a.from)); check(`${name}, ${what}: the page can be pressed at once`, !(await page.locator('dialog[open]').count())); await clear(page, `${name}, ${what} closed`)
+      }
+      // Pressed again while it goes back: it turns around where it is.
+      await page.locator('.chip[aria-haspopup]').click(); await rest(page)
+      const turn = await page.evaluate(async () => { const y = (s) => { const r = document.querySelector(s); return r && r.getBoundingClientRect().top }; document.querySelector('.sheet-done').click(); await new Promise((r) => setTimeout(r)); for (const a of document.getAnimations()) { a.pause(); a.currentTime = 60 } const was = y('.sheet[data-ghost]'); document.querySelector('.chip[aria-haspopup]').click(); await new Promise((r) => setTimeout(r)); for (const a of document.getAnimations()) a.pause(); const now = y('.sheet:not([data-ghost])'); document.getAnimations().forEach((a) => a.play()); return [was, now, document.querySelectorAll('.sheet').length] })
+      check(`${name}: a second press turns it around`, Math.abs(turn[0] - turn[1]) < 12 && turn[2] === 1, turn); await clear(page, `${name}, turned`); await page.keyboard.press('Escape'); await clear(page, `${name}, Escape`)
+
+      // Formats grows out of its row, also when Settings was scrolled.
+      await page.locator('.tab-bar a').last().click(); await rest(page); await page.evaluate(() => { document.querySelector('.page').scrollTop = 40 })
+      const f = await film(page, 'a[href="#formats"]', [0, 1000], { page: 'main.page-formats', bar: '.tab-bar' }); check(`${name}, Formats: starts at its row`, near(f.seen[0].page, f.from), said(f.seen[0], f.from)); check(`${name}, Formats: the tabs stay`, near(f.seen[0].bar, f.seen[1].bar, 0)); await clear(page, `${name}, Formats`)
+      const g = await film(page, '.plain-back', [255], { page: '.page-formats[data-ghost]' }); check(`${name}, Formats: goes back into its row`, near(g.seen[0].page, f.from, 6), said(g.seen[0], f.from)); await clear(page, `${name}, Settings`)
+      check(`${name}, Settings: the same place in the list`, (await page.evaluate(() => document.querySelector('.page').scrollTop)) === 40)
+
+      // The words of two tabs never lie over each other.
+      const t = await film(page, '.tab-bar a:nth-of-type(2)', [0, 40, 60, 1000], { old: 'main[data-ghost]', now: 'main:not([data-ghost])', bar: '.tab-bar' })
+      check(`${name}, tabs: the old page goes before the new one comes`, t.seen[0].old.o === 1 && t.seen[0].now.o === 0 && t.seen[1].now.o < 0.05 && t.seen[2].old.o < 0.05 && t.seen[3].now.o === 1, said(t.seen)); check(`${name}, tabs: at rest within 0.3 s`, t.longest <= 305, t.longest); await clear(page, `${name}, tabs`); quiet(page)
+    }
+    const page = await open(PHONE); await add(page, 'jpg.jpg', 'png.png', 'gif.gif', 'csv.csv'); await page.waitForTimeout(500); const rows = () => page.locator('.files li').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)))
+    const was = await rows(); await page.locator('.file-main').nth(1).click(); await rest(page)
+    const gap = await film(page, '.sheet .bad', [0, 1000], { third: '.files li:nth-child(2)', list: '.files' }); check('a removed file leaves a gap that closes', Math.abs(gap.seen[0].third.y - was[2]) < 2 && Math.abs(gap.seen[1].third.y - was[1]) < 2, said(gap.seen, was)); check('and the card shrinks with it', gap.seen[0].list.h - gap.seen[1].list.h > 60, said(gap.seen)); await clear(page, 'removed')
+    const undo = await film(page, '.toast button', [0, 1000], { fresh: '.files li:nth-child(2)', third: '.files li:nth-child(3)' }); check('Undo opens it again', undo.seen[0].fresh.o === 0 && undo.seen[1].fresh.o === 1 && Math.abs(undo.seen[0].third.y - was[1]) < 2 && Math.abs(undo.seen[1].third.y - was[2]) < 2, said(undo.seen, was)); await clear(page, 'undone')
+    check('the message left and can not be pressed', !(await page.locator('.toast button').isVisible()))
+    if (engine === 'chromium') { const { drag } = await touches(page); await drag(330, was[0] + 36, -260, 0); check('a pulled file goes', (await rows()).length === 3); const b = await page.locator('.toast').boundingBox(); await drag(b.x + 20, b.y + 20, 0, 60); check('a finger pushes the message away', !(await page.locator('.toast').isVisible()) && (await rows()).length === 3) }
+
+    const clean = await open({ ...PHONE, at: '#clean' }); await add(clean, 'test/out/clean/meta.jpg'); await clean.waitForSelector('.found'); await main(clean).click(); await clean.waitForSelector('main[data-phase=done]')
+    check('Save is there before the details have left', /^Save/.test(await main(clean).textContent())); await clear(clean, 'cleaned'); check('and the check is drawn', await clean.locator('.verdict-mark path').count() === 1)
+
+    const wide = await open(); await add(wide, 'jpg.jpg', 'png.png'); await wide.waitForTimeout(500); const button = '.side .chip[aria-haspopup]', m = await film(wide, button, [0, 1000], { menu: '.menu' }); check('computer: the menu starts at its button', near(m.seen[0].menu, m.from, 3), said(m)); await clear(wide, 'menu')
+    const c = await film(wide, '.menu .cell:nth-child(2)', [255], { menu: '.menu[data-ghost]' }); check('computer: and goes back into it', near(c.seen[0].menu, await wide.locator(button).first().boundingBox().then((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })), 6), said(c)); await clear(wide, 'menu closed')
+    await wide.locator('header a[href="#settings"]').click(); await wide.getByRole('button', { name: 'Remove saved converters' }).count(); await clear(wide, 'computer, Settings'); await film(wide, 'a[href="#formats"]', [0], {}); await clear(wide, 'computer, Formats'); await wide.goBack(); await clear(wide, 'computer, back')
+
+    // Less motion: things fade, and nothing moves.
+    const calm = await open({ ...PHONE, reducedMotion: 'reduce' }); await add(calm, 'jpg.jpg', 'png.png'); await calm.waitForTimeout(400)
+    for (const [press, what] of [['.file-main', 'dialog[open]'], ['.sheet-done', '.sheet[data-ghost]'], ['.tab-bar a:nth-of-type(3)', 'main'], ['a[href="#formats"]', 'main']]) { const s = await film(calm, press, [1, 100, 180], { it: what }), [a, b, d] = s.seen.map((x) => x.it); check(`less motion, ${press}: fades in place`, near(a, b, 0) && near(b, d, 0) && a.o !== b.o, said(s.seen)); await clear(calm, `less motion, ${press}`) }
+    for (const p of [page, clean, wide, calm]) quiet(p)
   },
 
   async clean() {
@@ -503,7 +560,8 @@ const suites = {
         const o = await open(PHONE); await add(o, 'jpg.jpg'); await chip(o, 'WEBP').click(); await tab(o, 'Settings'); await tab(o, 'Convert'); check('the chosen format stays after a visit to Settings', /WEBP/.test(await o.locator('.foot .chip[aria-checked=true], .foot .chip[aria-pressed=true]').first().textContent()))
         await tab(o, 'Settings'); await o.locator('.app').evaluate(() => { for (const e of [document.scrollingElement, ...document.querySelectorAll('main, main *')]) e.scrollTop = 200 })
         const top = () => o.evaluate(() => Math.max(...[document.scrollingElement, ...document.querySelectorAll('main, main *')].map((e) => e.scrollTop)))
-        const was = await top(); await o.getByRole('link', { name: /^All formats/ }).click(); await o.waitForTimeout(300); check('Formats opens at its top', (await top()) === 0, await top())
+        await o.waitForTimeout(400); await o.evaluate(() => addEventListener('click', () => { window.pressedAt = document.querySelector('.page').scrollTop }, true)) // The browser may scroll the row into view first, so the place is read at the press.
+        const left = await top(); await o.getByRole('link', { name: /^All formats/ }).click(); const was = await o.evaluate(() => window.pressedAt); check('Settings was scrolled', was > 50, `${was} ${left}`); await o.waitForTimeout(300); check('Formats opens at its top', (await top()) === 0, await top())
         await o.goBack(); await o.waitForTimeout(400); check('Back to Settings returns to the same place in the list', Math.abs((await top()) - was) < 5, `${await top()}, was ${was}`); quiet(p); quiet(o)
       }),
       part('turning', async () => {
@@ -622,7 +680,7 @@ const suites = {
     await add(app, 'jpg.jpg'); check('what the browser does by itself needs no notice', !(await app.locator('.needs').count())); await app.getByRole('button', { name: 'Clear' }).tap(); await app.waitForTimeout(8500)
 
     await settings(app); check('Settings shows what is saved', (await row(app, 'Photos').textContent()).includes('Saved') && (await row(app, 'Documents').textContent()).includes('26 MB'), await app.locator('.converter').allTextContents())
-    await audit(app, 'some saved', 40)
+    await app.waitForTimeout(400); await audit(app, 'some saved', 40)
     const net = await slow(app, 12e6)
     await app.getByRole('button', { name: /^Download the rest, 35 MB/ }).tap(); await app.waitForTimeout(1500)
     check('the row shows how far it is', /\d+ of 26 MB/.test(await row(app, 'Documents').textContent()) && (await row(app, 'Video').textContent()).includes('Waiting'), await app.locator('.converter').allTextContents()); await audit(app, 'downloading', 40); await shot(app, 'progress')

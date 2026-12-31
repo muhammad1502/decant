@@ -9,6 +9,7 @@ import { Notice, Reminder, useSaved } from './downloads'
 import { FileIcon } from './file-icon'
 import { InstallCard } from './install'
 import { FileList } from './files'
+import { calm, FADE, keep, rise, run } from './motion'
 import { Icon, Tabs } from './parts'
 import { FormatPicker } from './picker'
 import { Preview } from './preview'
@@ -57,7 +58,12 @@ function progressOf(jobs: Job[]) {
 const canJoin = (jobs: Job[]) => jobs.length > 1 && jobs.every((j) => j.to.id === 'pdf')
 const changed = (jobs: Job[]) => jobs.some((j) => { const d = defaultsFor(j.from, j.to); return groupsFor(j.from, j.to).some((g) => g.controls.some((c) => j.settings[c.key] !== d[c.key])) })
 
-const Card = ({ title, children }: { title?: string; children: ComponentChildren }) => <section>{title && <h2 className="group-title">{title}</h2>}<div className="card">{children}</div></section>
+/** `order`: it was asked for just now, and is this many cards down. */
+function Card({ title, order, className, children }: { title?: string; order?: number; className?: string; children: ComponentChildren }) {
+  const box = useRef<HTMLElement>(null)
+  useLayoutEffect(() => { if (order !== undefined) rise([box.current!], 16 * Math.min(order, 6)) }, [])
+  return <section ref={box} className={className}>{title && <h2 className="group-title">{title}</h2>}<div className="card">{children}</div></section>
+}
 const Fact = ({ name, text }: { name: string; text: string }) => <div className="cell cell-fact"><span className="cell-text"><b>{name}</b><small>{text}</small></span></div>
 const Row = ({ name, value, onClick }: { name: string; value?: ComponentChildren; onClick: () => void }) => <button type="button" className="cell cell-row" onClick={onClick}><span>{name}</span><span className="cell-value">{value}<Icon name="next" size={18} /></span></button>
 
@@ -97,7 +103,7 @@ function Options({ jobs, wide, every, onEvery, player }: { jobs: Job[]; wide: bo
       <span className="select"><select id="reading" value={lead.from.id} onInput={(e) => setReading(lead.id, e.currentTarget.value)}>{lead.readings.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select><Icon name="chevron" size={16} /></span></div></Card>}
     {!controls.length && <p className="note">{lead.to.label} needs no settings.</p>}
     {(cleaning || (folds && !every)) && some.length > 0 && <Card>{some.map(field)}</Card>}
-    {(!folds || every) && more.map((g) => <Card key={g.title} title={cleaning && g.title === 'Remove' ? 'More' : g.controls[0]?.label === g.title ? undefined : g.title}>{g.controls.map(field)}</Card>)}
+    {(!folds || every) && more.map((g, i) => <Card key={g.title} order={every && !g.controls.some((c) => main.includes(c)) ? i : undefined} title={cleaning && g.title === 'Remove' ? 'More' : g.controls[0]?.label === g.title ? undefined : g.title}>{g.controls.map(field)}</Card>)}
     {folds && (!every || wide) && <Card><button type="button" className="cell cell-row" aria-expanded={every} onClick={() => onEvery(!every)}><span>{every ? 'Show fewer settings' : 'Show all settings'}</span><Icon name={wide ? 'chevron' : 'next'} size={18} /></button></Card>}
   </>
 }
@@ -142,7 +148,7 @@ function Found({ job }: { job: Job }) {
   const groups = job.found?.groups.filter((g) => g.key !== 'icc') ?? []
   if (!groups.length) return null
   return <>
-    <Card>
+    <Card className="found">
       {groups.slice(0, 3).map((g) => <Fact key={g.key} name={g.title} text={g.items.slice(0, 2).map(([, v]) => v).join(', ').slice(0, 90) || plural(Math.max(1, Math.round(g.bytes / 1000)), 'KB').replace(/s$/, '')} />)}
       <Row name="All details" value={job.found!.count} onClick={() => setOpen(true)} />
     </Card>
@@ -252,8 +258,28 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
   const first = useRef(true)
   useEffect(() => { if (!first.current) title.current?.focus({ preventScroll: true }); first.current = false }, [added])
   const was = useRef(phase)
+  // Cleaned: what was found fades one by one in its old place, then the answer comes and its check is drawn. Save is there from the start.
+  const area = () => document.querySelectorAll<HTMLElement>('.app > :not([data-ghost]) .found'), found = useRef<ReturnType<typeof keep>[]>([])
+  if (clean && was.current === 'working' && phase === 'done') found.current = [...area()].map(keep)
+  useLayoutEffect(() => {
+    if (!clean || was.current !== 'working' || phase !== 'done') return
+    const wait = found.current.length ? 130 : 0
+    for (const put of found.current) {
+      const { el } = put(), rows = [...el.querySelectorAll('.cell')]
+      rows.forEach((row, i) => run(row, [{ opacity: 1 }, { opacity: 0 }], { duration: 80, delay: calm() ? 0 : i * 30, fill: 'both' }))
+      run(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 80, delay: 90 }, true)
+    }
+    found.current = []
+    rise(document.querySelectorAll('.app > :not([data-ghost]) :is(.single > .verdict, .single > .caption, .result)'), wait)
+    const check = document.querySelector('.app > :not([data-ghost]) .verdict-mark path')
+    if (check && !calm()) run(check, [{ strokeDasharray: '21', strokeDashoffset: '21' }, { strokeDasharray: '21', strokeDashoffset: '0' }], { ...FADE, delay: wait + 80 })
+  }, [phase])
   useEffect(() => { if (was.current === 'working' && (phase === 'done' || phase === 'failed')) feel(phase === 'done' ? 'good' : 'bad'); was.current = phase }, [phase])
   useEffect(() => { if (!chosen && open) setOpen(undefined) }, [chosen])
+  const single = useRef<HTMLDivElement>(null), panel = useRef<HTMLFieldSetElement>(null)
+  useLayoutEffect(() => { if (!first.current && single.current) rise([single.current]) }, [one?.id])
+  // Another file in the same panel: only what is in it changes.
+  useLayoutEffect(() => { if (!first.current && wide && panel.current) rise([panel.current]) }, [chosen?.id])
   // The pressed button is replaced, so the focus moves on to what took its place.
   const footer = useRef<HTMLDivElement>(null)
   const inFoot = !!footer.current?.contains(document.activeElement)
@@ -285,7 +311,7 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
         </>
 
   const files = one
-    ? <div className="single" data-list={clean && !wide || undefined}>
+    ? <div className="single" ref={single} data-list={clean && !wide || undefined}>
       {one.status === 'error' ? <Failed job={one} /> : <>
         <Preview job={one} live={wide && !clean && (every || changed([one]))} player={player} />
         {clean && !wide && one.status === 'done' && <Verdict jobs={[one]} />}
@@ -293,7 +319,7 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
         {clean && !wide && one.status !== 'done' && <>{one.found === null && <p className="note">{underHeading([one])}</p>}<Found job={one} /></>}
       </>}
     </div>
-    : <><FileList jobs={jobs} sortable={joining && phase === 'ready'} open={wide ? open : undefined} onOpen={(id) => setOpen(id === open && wide ? undefined : id)} />{joining && phase === 'ready' && <p className="note">Drag to change the page order.</p>}</>
+    : <><FileList jobs={jobs} fresh={!first.current} sortable={joining && phase === 'ready'} open={wide ? open : undefined} onOpen={(id) => setOpen(id === open && wide ? undefined : id)} />{joining && phase === 'ready' && <p className="note">Drag to change the page order.</p>}</>
 
   const start = clean
     ? <section><h2 className="group-title">What Clean removes</h2><div className="card">{TAKES.map(([n, t]) => <Fact key={n} name={n} text={t} />)}</div><p className="note">What the picture shows stays: faces, signs and screens. So do watermarks inside the pixels.</p></section>
@@ -347,7 +373,7 @@ export function Work({ clean, wide }: { clean: boolean; wide: boolean }) {
       </div>
     </main>
     <aside className="side" aria-label={wide ? 'Settings' : 'Actions'}>
-      {wide && <fieldset className="side-scroll" disabled={working} data-off={working || undefined}>{inspector}</fieldset>}
+      {wide && <fieldset className="side-scroll" ref={panel} disabled={working} data-off={working || undefined}>{inspector}</fieldset>}
       <div className="foot" ref={footer}>
         {!wide && phase === 'ready' && (clean ? <CleanWay jobs={jobs} onChoose={() => setSheet('choose')} /> : choices)}
         {wide && chosen && !working && (chosen.status === 'done' && <button type="button" className="plain plain-wide" onClick={() => saveOutputs(chosen.outputs, chosen.file.name)}>Save only this file</button>)}

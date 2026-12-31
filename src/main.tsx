@@ -1,7 +1,7 @@
 import './engines/older'
 import './styles/app.css'
 import { render, type ComponentChildren } from 'preact'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { FileShapes } from './ui/file-icon'
 import { Icon, phoneTheme, usePill, useWide, type IconName } from './ui/parts'
 import { DropVeil, Work } from './ui/work'
@@ -9,6 +9,7 @@ import { FormatsPage, SettingsPage } from './ui/settings-page'
 import { Toast } from './ui/toast'
 import { backGesture, tellBack, usePlace, type Place } from './ui/back'
 import { FirstWarning } from './ui/downloads'
+import { turn } from './ui/motion'
 import { count, countOpen } from './ui/count'
 import { topUp } from './saved'
 import { android, feel, isApp, receive, receiveShared, unsaved, useStore } from './ui/store'
@@ -20,6 +21,10 @@ function App() {
   const { jobs } = useStore()
   const wide = useWide()
   const place = usePlace()
+  // The old place is measured here, while it is still on the page.
+  const shown = useRef(place), play = useRef<() => void>(undefined)
+  if (shown.current !== place) { play.current = turn(shown.current, place); shown.current = place }
+  useLayoutEffect(() => play.current?.(), [place])
   useEffect(() => count('screen', place), [place])
   useEffect(() => { document.title = place === 'clean' ? 'Decant: clean photos and videos' : tabOf(place) === 'settings' ? 'Decant settings' : 'Decant: convert files on your own device' }, [place])
   useEffect(tellBack)

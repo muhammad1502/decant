@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { FAMILIES, REASONS, type Format } from '../formats'
 import { FileIcon } from './file-icon'
 import { Icon } from './parts'
-import { calm } from './spring'
+import { grow, keep, origin, pressed, shrink } from './motion'
 import { useBackCloses } from './back'
 import { Sheet } from './sheet'
 import { useStore } from './store'
@@ -74,21 +74,22 @@ export function FormatPicker({ wide, onClose, ...list }: Props & { wide: boolean
 
 function Popover({ onClose, children }: { onClose: () => void; children: (leave: () => void) => ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null)
-  const leave = () => {
-    const el = box.current
-    if (!el || el.inert) return
-    el.inert = true
-    setTimeout(onClose, calm() ? 0 : 100)
-  }
+  const gone = useRef(false)
+  const leave = () => { if (!gone.current) { gone.current = true; onClose() } }
   useLayoutEffect(() => {
-    const el = box.current!, opener = document.activeElement as HTMLElement | null
-    const a = el.previousElementSibling!.getBoundingClientRect(), from = (el.previousElementSibling!.contains(opener) ? opener! : el.previousElementSibling!).getBoundingClientRect()
+    const el = box.current!, opener = (pressed() ?? document.activeElement) as HTMLElement | null
+    const a = el.previousElementSibling!.getBoundingClientRect(), from = el.previousElementSibling!.contains(opener) ? opener! : el.previousElementSibling!
     const height = Math.min(560, innerHeight - 24), top = Math.max(12, Math.min(a.top - 16, innerHeight - height - 12))
-    Object.assign(el.style, { height: `${height}px`, top: `${top}px`, right: `${innerWidth - el.closest('.side')!.getBoundingClientRect().left + 8}px`, transformOrigin: `100% ${from.top + from.height / 2 - top}px` })
+    Object.assign(el.style, { height: `${height}px`, top: `${top}px`, right: `${innerWidth - el.closest('.side')!.getBoundingClientRect().left + 8}px` })
+    grow(el, origin(from), el.firstElementChild, from)
     el.querySelector('input')!.focus({ preventScroll: true })
     const away = (e: PointerEvent) => { if (!el.contains(e.target as Node)) leave() }
     document.addEventListener('pointerdown', away)
-    return () => { document.removeEventListener('pointerdown', away); if (el.contains(document.activeElement) || document.activeElement === document.body) opener?.focus({ preventScroll: true }) }
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      if (el.contains(document.activeElement) || document.activeElement === document.body) opener?.focus({ preventScroll: true })
+      if (gone.current) { const put = keep(el); queueMicrotask(() => shrink(put(), from, el.firstElementChild)) }
+    }
   }, [])
   useBackCloses()
   return (

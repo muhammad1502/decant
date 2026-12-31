@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { calm } from './spring'
+import { calm } from './motion'
 
 /** True from the width where the settings get a place of their own beside the files. */
 export function useWide() {

@@ -21,11 +21,16 @@ let left = 0
 export function SettingsPage() {
   const page = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
-    const to = left, put = () => { if (page.current && page.current.scrollTop < to) page.current.scrollTop = to }
+    const el = page.current!, to = left
     left = 0
-    put()
-    // The page grows a little once the saved converters are counted.
-    if (to) setTimeout(put, 150)
+    if (!to) return
+    // The page grows once the saved converters are counted, which can take a while. Until then it can be too short. A hand on it ends the wait.
+    const end = () => watch.disconnect(), watch = new ResizeObserver(() => { el.scrollTop = to; if (el.scrollTop > to - 2) end() })
+    el.scrollTop = to
+    for (const part of el.children) watch.observe(part)
+    el.addEventListener('pointerdown', end, { once: true })
+    el.addEventListener('wheel', end, { once: true, passive: true })
+    return end
   }, [])
   const leave = () => { left = page.current!.scrollTop }
   const { favourites } = useStore()

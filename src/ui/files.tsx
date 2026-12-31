@@ -1,10 +1,11 @@
 import type { TargetedPointerEvent } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isClean } from '../formats'
 import { FileIcon } from './file-icon'
 import { Icon } from './parts'
 import { pictureOf } from './preview'
-import { calm, phone } from './spring'
+import { arrange, calm, FLOW } from './motion'
+import { phone, springTo } from './spring'
 import { convertOne, feel, moveJob, removeJob, saveOutputs, type Job } from './store'
 import { about, nameOf, short } from './words'
 
@@ -73,9 +74,9 @@ function pull(e: TargetedPointerEvent<HTMLLIElement>, gone: () => void) {
     if (!on) return
     // The tap that follows a pull must not open the file.
     row.addEventListener('click', (c) => { c.stopPropagation(); c.preventDefault() }, { capture: true, once: true })
-    setTimeout(() => delete row.dataset.pulled, 260)
+    setTimeout(() => delete row.dataset.pulled, FLOW.duration + 60)
     const out = by < -row.offsetWidth * 0.35
-    const slide = move.animate([{ transform: `translateX(${by}px)` }, { transform: out ? 'translateX(-100%)' : 'none' }], { duration: calm() ? 0 : 200, easing: 'ease-out' })
+    const slide = move.animate([{ transform: `translateX(${by}px)` }, { transform: out ? 'translateX(-100%)' : 'none' }], { ...FLOW, ...(calm() && { duration: 0 }) })
     move.style.transform = ''
     if (out) slide.onfinish = () => { feel('tick'); gone() }
   }
@@ -84,9 +85,13 @@ function pull(e: TargetedPointerEvent<HTMLLIElement>, gone: () => void) {
   row.addEventListener('pointercancel', end)
 }
 
-export function FileList({ jobs, sortable, open, onOpen }: { jobs: Job[]; sortable: boolean; open?: string; onOpen: (id: string) => void }) {
+/** `fresh`: the files were just added, and did not only come back into view. */
+export function FileList({ jobs, sortable, fresh, open, onOpen }: { jobs: Job[]; sortable: boolean; fresh: boolean; open?: string; onOpen: (id: string) => void }) {
   const list = useRef<HTMLUListElement>(null)
   const [lifted, setLifted] = useState<string>()
+  const ids = jobs.map((j) => j.id).join(), were = useRef(fresh ? '' : ids), play = useRef<(list: HTMLElement) => void>(undefined)
+  if (were.current !== ids) { were.current = ids; play.current = arrange(list.current, jobs.map((j) => j.id), lifted) }
+  useLayoutEffect(() => play.current?.(list.current!), [ids])
 
   const lift = (e: TargetedPointerEvent<HTMLElement>, id: string) => {
     if (e.button) return
@@ -111,7 +116,9 @@ export function FileList({ jobs, sortable, open, onOpen }: { jobs: Job[]; sortab
       row.removeEventListener('pointermove', follow)
       row.removeEventListener('pointerup', drop)
       row.removeEventListener('pointercancel', drop)
+      const at = new DOMMatrix(getComputedStyle(row).transform).f
       row.style.transform = ''
+      if (at && !calm()) springTo(row, at, 0, 0, 0.32, 0.2)
       setLifted(undefined)
     }
     row.addEventListener('pointermove', follow)
@@ -124,7 +131,7 @@ export function FileList({ jobs, sortable, open, onOpen }: { jobs: Job[]; sortab
       {jobs.map((job, i) => {
         const name = nameOf(job), cleaning = isClean(job.to)
         return (
-          <li key={job.id} data-status={job.status} data-lifted={lifted === job.id || undefined} data-open={open === job.id || undefined} onPointerDown={(e) => { if (job.status !== 'working' && !sortable) pull(e, () => removeJob(job.id)) }}>
+          <li key={job.id} data-id={job.id} data-status={job.status} data-lifted={lifted === job.id || undefined} data-open={open === job.id || undefined} onPointerDown={(e) => { if (job.status !== 'working' && !sortable) pull(e, () => removeJob(job.id)) }}>
             <div className="file">
               <button type="button" className="file-main" aria-haspopup="dialog" onClick={() => onOpen(job.id)}>
                 <Thumb job={job} />

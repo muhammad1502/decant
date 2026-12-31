@@ -21,6 +21,7 @@ Baseline: Decant 1.6.3, commit e2c3172.
 | 12 Offline downloads | `97:38978` | The warning on first open, the reminder, the notice on a file, and the converters in Settings |
 | 13 Motion | `128:35447` | The five movements, step by step and playable, built in the app: button to progress, preview handoff, tab glide, switch squash, menu from its button |
 | 14 Back and everyday checks | `232:36527` | Where Back leads, the everyday checks, and two clearer messages, built in the app |
+| 15 App motion | `239:37545` | How every screen, list and file moves, built in the app. The code is `src/ui/motion.ts` |
 | 90 Archive | `18:5762` | Home, first try. Do not build from it |
 | 91 Archive | `23:8522` | Your files, first try. Do not build from it |
 

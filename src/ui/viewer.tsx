@@ -2,7 +2,8 @@ import type { ComponentChildren, TargetedPointerEvent as PointerEvent } from 'pr
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useBackCloses } from './back'
 import { Icon } from './parts'
-import { calm, project, rubber } from './spring'
+import { calm, FLOW } from './motion'
+import { project, rubber } from './spring'
 import { feel } from './store'
 
 const SLOP = 6, HOLD = 350, TWICE = 300
@@ -217,9 +218,9 @@ export function FullScreen({ from, onClose, ...pictures }: Pictures & { from: HT
     const el = dialog.current!, small = from.getBoundingClientRect(), big = el.getBoundingClientRect(), inner = el.querySelector('.compare')!
     const k = Math.max(small.width / big.width, small.height / big.height)
     const there = { transform: `translate(${small.left + small.width / 2 - big.width / 2}px, ${small.top + small.height / 2 - big.height / 2}px) scale(${k})` }
-    const curve = getComputedStyle(document.documentElement).getPropertyValue('--smooth-curve'), time = calm() ? 0 : out ? 300 : 500
+    const time = calm() ? 0 : FLOW.duration
     el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time / 2, delay: out ? time / 2 : 0, fill: 'both', direction: out ? 'reverse' : 'normal' })
-    return inner.animate(out ? [{ transform: 'none' }, there] : [there, { transform: 'none' }], { duration: time, easing: curve || 'ease-out', fill: out ? 'forwards' : 'none' })
+    return inner.animate(out ? [{ transform: 'none' }, there] : [there, { transform: 'none' }], { duration: time, easing: FLOW.easing, fill: out ? 'forwards' : 'none' })
   }
   const close = () => { run(true).onfinish = () => dialog.current?.close() }
   useLayoutEffect(() => { dialog.current!.showModal(); run(false) }, [])

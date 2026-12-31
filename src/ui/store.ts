@@ -55,6 +55,7 @@ const patch = (id: string, change: Partial<Job>) => set({ jobs: state.jobs.map((
 const fresh = { status: 'ready' as const, stage: '', progress: 0, outputs: [], notes: [], error: '', checked: undefined }
 
 let toastTimer = 0
+export const hush = () => set({ toast: '', undo: null })
 export function toast(text: string, undo: (() => void) | null = null, undoLabel = 'Undo') {
   clearTimeout(toastTimer)
   set({ toast: text, toastKey: state.toastKey + 1, undo, undoLabel })
