@@ -56,8 +56,8 @@ Passing means the file was made, is not empty, and starts with the right signatu
 
 ## Interface
 
-- Checks passed: 772 of 772, on the production build. They cover both themes, phones from 320 pixels wide, a tablet and a desktop, sideways scrolling, text size, cut words, downloads, errors, stopping, touch, and working offline.
-- Accessibility: axe reported 0 pages with problems out of 101. No screen reader user has tried it.
+- Checks passed: 889 of 889, on the production build. They cover both themes, phones from 320 pixels wide, a tablet and a desktop, sideways scrolling, text size, cut words, downloads, errors, stopping, touch, and working offline.
+- Accessibility: axe reported 0 pages with problems out of 103. No screen reader user has tried it.
 - Requests to other servers during the tests: none. The tests run a local copy. The hosted one also contacts Cloudflare's visit counter, and test/counter.mjs checks what it sends
 
 ## Feels like an app
@@ -87,6 +87,6 @@ These were not compared with another app. On a real connection the first use als
 
 ## Not tested at all
 
-- Safari, Firefox, and real phones. Everything here ran in desktop Chrome.
+- Real phones, and Safari itself. The totals here are from desktop Chrome. The Back and everyday checks also pass in Firefox and in WebKit, the engine of Safari.
 - Files near the 2 GB limit, and long videos
 - Whether anyone finds it easier, faster or nicer than another converter

@@ -1,5 +1,6 @@
 import type { ComponentChildren, TargetedPointerEvent as PointerEvent } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useBackCloses } from './back'
 import { Icon } from './parts'
 import { calm, project, rubber } from './spring'
 import { feel } from './store'
@@ -54,6 +55,8 @@ export function Viewer({ before, after, alt, page, loading, onCloser, onShape, c
 
   /** Brings the picture back inside its limits, on a spring. */
   const settle = () => {
+    // A picture can finish loading after its place was left.
+    if (!box.current) return
     const a = at.current, { W, H, w, h, most } = sizes()
     a.s = within(a.s, 1, most)
     const mx = Math.max(0, (w * a.s - W) / 2), my = Math.max(0, (h * a.s - H) / 2)
@@ -187,7 +190,7 @@ export function Viewer({ before, after, alt, page, loading, onCloser, onShape, c
       const { naturalWidth: w, naturalHeight: h } = e.currentTarget, ratio = w && h ? w / h : 1
       if (main) { shape.current = ratio; onShape?.(ratio) }
       settle()
-      box.current!.removeAttribute('data-settle')
+      box.current?.removeAttribute('data-settle')
     }} onError={() => main && onShape?.(4 / 3)} />
   )
   return (
@@ -220,6 +223,7 @@ export function FullScreen({ from, onClose, ...pictures }: Pictures & { from: HT
   }
   const close = () => { run(true).onfinish = () => dialog.current?.close() }
   useLayoutEffect(() => { dialog.current!.showModal(); run(false) }, [])
+  useBackCloses()
   useEffect(() => {
     // The bars of the phone follow this color, and here the screen is always dark.
     const bar = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!, was = bar.content

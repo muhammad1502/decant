@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { FAMILIES, FORMATS, format, targetsFor, type Family } from '../formats'
 import { counted } from './count'
 import { Converters } from './downloads'
@@ -15,17 +15,29 @@ const REPO = 'https://github.com/muhammad1502/decant'
 const Group = ({ title, children }: { title: string; children: ComponentChildren }) => <section><h2 className="group-title">{title}</h2>{children}</section>
 const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => <div className="cell cell-fact"><span className="cell-text"><b>{name}</b><small>{children}</small></span></div>
 
+/** How far Settings was scrolled when Formats was opened, so Back returns to the same place. */
+let left = 0
+
 export function SettingsPage() {
+  const page = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const to = left, put = () => { if (page.current && page.current.scrollTop < to) page.current.scrollTop = to }
+    left = 0
+    put()
+    // The page grows a little once the saved converters are counted.
+    if (to) setTimeout(put, 150)
+  }, [])
+  const leave = () => { left = page.current!.scrollTop }
   const { favourites } = useStore()
   const [theme, setTheme] = useState(savedTheme)
   const wide = useWide()
   return (
-    <main className="page" id="main">
+    <main className="page" id="main" ref={page}>
       <h1 className="title">Settings</h1>
       <Group title="Appearance"><Tabs<Theme> items={[['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']]} value={theme} label="Appearance" onChange={(t) => { setTheme(t); chooseTheme(t) }} /></Group>
       <Group title="Formats"><div className="card">
-        <a className="cell cell-row" href="#formats"><span>All formats</span><span className="cell-value">{FORMATS.length}<Icon name="next" size={18} /></span></a>
-        <a className="cell cell-row" href="#favorites"><span>Favorites</span><span className="cell-value">{favourites.length ? favourites.slice(0, 3).map((id) => format(id)).filter(Boolean).map(short).join(', ') : 'None'}<Icon name="next" size={18} /></span></a>
+        <a className="cell cell-row" href="#formats" onClick={leave}><span>All formats</span><span className="cell-value">{FORMATS.length}<Icon name="next" size={18} /></span></a>
+        <a className="cell cell-row" href="#favorites" onClick={leave}><span>Favorites</span><span className="cell-value">{favourites.length ? favourites.slice(0, 3).map((id) => format(id)).filter(Boolean).map(short).join(', ') : 'None'}<Icon name="next" size={18} /></span></a>
       </div></Group>
       <InstallRow wide={wide} />
       {!android && <Converters wide={wide} />}

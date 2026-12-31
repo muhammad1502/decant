@@ -1,44 +1,37 @@
 import './engines/older'
 import './styles/app.css'
 import { render, type ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect } from 'preact/hooks'
 import { FileShapes } from './ui/file-icon'
 import { Icon, phoneTheme, usePill, useWide, type IconName } from './ui/parts'
 import { DropVeil, Work } from './ui/work'
 import { FormatsPage, SettingsPage } from './ui/settings-page'
 import { Toast } from './ui/toast'
-import { backGesture, tellBack } from './ui/back'
+import { backGesture, tellBack, usePlace, type Place } from './ui/back'
 import { FirstWarning } from './ui/downloads'
 import { count, countOpen } from './ui/count'
 import { topUp } from './saved'
-import { android, feel, isApp, receive, receiveShared, useStore } from './ui/store'
+import { android, feel, isApp, receive, receiveShared, unsaved, useStore } from './ui/store'
 
 const PLACES: [Place, string, IconName][] = [['convert', 'Convert', 'convert'], ['clean', 'Clean', 'eraser'], ['settings', 'Settings', 'gear']]
-type Place = 'convert' | 'clean' | 'settings' | 'formats' | 'favorites'
-/** Each place has its own address, so Back, reload and a shared link all work. */
-const here = (): Place => { const at = location.hash.slice(1) as Place; return ['clean', 'settings', 'formats', 'favorites'].includes(at) ? at : 'convert' }
 const tabOf = (p: Place) => (p === 'formats' || p === 'favorites' ? 'settings' : p)
 
 function App() {
   const { jobs } = useStore()
   const wide = useWide()
-  const [place, setPlace] = useState(here)
-  useEffect(() => {
-    const follow = () => setPlace(here())
-    window.addEventListener('hashchange', follow)
-    return () => window.removeEventListener('hashchange', follow)
-  }, [])
+  const place = usePlace()
   useEffect(() => count('screen', place), [place])
   useEffect(() => { document.title = place === 'clean' ? 'Decant: clean photos and videos' : tabOf(place) === 'settings' ? 'Decant settings' : 'Decant: convert files on your own device' }, [place])
   useEffect(tellBack)
-  const busy = jobs.some((j) => j.status === 'working')
+  const busy = jobs.some((j) => j.status === 'working'), some = jobs.length > 0
+  useEffect(() => android?.awake(busy), [busy])
   useEffect(() => {
-    android?.awake(busy)
-    if (!busy) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    if (!some) return
+    // Browsers before 2023 only look at returnValue.
+    const warn = (e: BeforeUnloadEvent) => { if (unsaved()) { e.preventDefault(); e.returnValue = true } }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [busy])
+  }, [some])
 
   const tab = tabOf(place)
   const link = ([id, name, icon]: (typeof PLACES)[number], text = true) => (

@@ -15,6 +15,6 @@ node test/matrix.mjs 'document>image' 2 2
 seq 0 9 | xargs -P 4 -I{} node test/settings.mjs {} 10
 rm -rf test/out/size
 seq 0 6 | xargs -P 3 -I{} node test/size.mjs {} 7
-printf '%s\n' looks flows archives edits clean app zoom move install motion offline download | xargs -P 3 -I{} node test/ui.mjs {}
+printf '%s\n' looks flows archives edits clean app zoom move install motion back habits offline download | xargs -P 3 -I{} node test/ui.mjs {}
 node test/speed.mjs
 node test/proof.mjs

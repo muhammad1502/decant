@@ -1,21 +1,23 @@
-// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|motion|offline|download>. Build first.
+// Checks the production build in real Chrome: node test/ui.mjs <looks|flows|archives|edits|clean|app|zoom|move|install|motion|back|habits|offline|download>. Build first.
+// ENGINE=firefox or ENGINE=webkit (Safari's engine) runs a suite there: npx playwright-core install firefox webkit
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { chromium } from 'playwright-core'
+import * as engines from 'playwright-core'
 import { preview } from 'vite'
 const only = process.argv[2]
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 const url = server.resolvedUrls.local[0]
-const browser = await chromium.launch({ channel: 'chrome' })
+const engine = process.env.ENGINE ?? 'chromium'
+const browser = await engines[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {})
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 const results = []
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: String(detail) }); if (!ok) console.log('FAIL', name, detail) }
 const files = (...n) => n.map((f) => (f.includes('/') ? f : 'test/out/fixtures/' + f))
-const PHONE = { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true }
+const PHONE = { viewport: { width: 402, height: 874 }, isMobile: engine !== 'firefox', hasTouch: true }
 /** Without the list of converters Decant asks nothing, as once all are saved. The download suite is `fresh`: there nothing is saved yet. */
 const noList = () => { const real = window.fetch; window.fetch = (u, o) => (String(u).endsWith('offline.json') ? Promise.reject(new TypeError('No list')) : real(u, o)) }
 const installedApp = () => { const real = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('standalone') ? { matches: true } : real(q)) }
-async function open({ start, fresh, at = '', ...options } = {}) {
+async function open({ start, fresh, at = '', from, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true, ...options })
   if (start) await context.addInitScript(start)
   if (!fresh) await context.addInitScript(noList)
@@ -26,6 +28,7 @@ async function open({ start, fresh, at = '', ...options } = {}) {
   page.on('console', (m) => { if (m.type() === 'error') page.problems.push(m.text()) })
   page.outside = []
   context.on('request', (r) => { if (!r.url().startsWith(url) && !/^(blob|data):/.test(r.url())) page.outside.push(r.url()) })
+  if (from) await page.goto(url + from)
   await page.goto(url + at)
   await page.waitForSelector('h1')
   return page
@@ -355,7 +358,7 @@ const suites = {
     await receive('/received/0', 'Holiday.jpg', 'clean'); check('“Clean with Decant” leads straight to Clean', (await place(page)) === 'Clean' && /Holiday/.test(await page.locator('.caption').textContent()))
     await page.evaluate(() => { document.documentElement.style.setProperty('--top', '40px'); document.documentElement.style.setProperty('--bottom', '24px') })
     const fit = await page.evaluate(() => ({ title: document.querySelector('h1').getBoundingClientRect().top, tabs: innerHeight - document.querySelector('.tab-bar a').getBoundingClientRect().bottom })); check('nothing hides under the phone’s bars', fit.title >= 40 && fit.tabs >= 24, JSON.stringify(fit))
-    const select = await page.evaluate(() => [...document.querySelectorAll('h1, b, span, button')].filter((e) => getComputedStyle(e).userSelect !== 'none').length); check('labels can’t be selected', !select, select)
+    const select = await page.evaluate(() => [...document.querySelectorAll('h1, b, span, button')].filter((e) => !['none', 'auto'].includes(getComputedStyle(e).webkitUserSelect)).length); check('labels can’t be selected', !select, select)
     check('no errors in the app', !page.problems.filter((p) => !/404/.test(p)).length, page.problems.join(' | '))
   },
 
@@ -404,7 +407,8 @@ const suites = {
       check(`${name}: stays under the finger, and gives a little upwards`, Math.abs(down - 94) < 1 && up < 0 && up > -40, `${down} ${up}`); check(`${name}: returns when let go early`, Math.abs(await y() - top) < 1, `${await y()} ${top}`)
       await drag(200, at, 0, 200, true); check(`${name}: a flick sends it away`, (await y()) === null, await y())
     }
-    await page.getByRole('button', { name: 'Options' }).tap(); await page.waitForTimeout(80); await page.getByRole('button', { name: 'Done', exact: true }).tap()
+    // Chrome sometimes ignores a tap that comes straight after a made-up flick.
+    await page.waitForTimeout(600); await page.getByRole('button', { name: 'Options' }).tap(); await page.locator('dialog[open]').waitFor({ timeout: 1500 }).catch(() => page.getByRole('button', { name: 'Options' }).tap()); await page.waitForTimeout(80); await page.getByRole('button', { name: 'Done', exact: true }).tap()
     check('a sheet can be closed while it still moves', await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 700 }).then(() => true, () => false))
     // A scroll that starts on a slider once turned the brightness down to -73, and the photo came out black.
     await page.waitForTimeout(500); await page.getByRole('button', { name: 'Options' }).tap(); await page.waitForTimeout(700); await page.getByRole('button', { name: 'Show all settings' }).tap(); await page.waitForTimeout(400)
@@ -424,6 +428,139 @@ const suites = {
     await page.getByRole('button', { name: 'Remove from list' }).tap(); await page.waitForTimeout(600); check('which can be removed there too', (await names(page)).length === 2 && !(await page.locator('dialog[open]').count()))
     await page.locator('.file-main').nth(1).tap(); await page.waitForTimeout(600); await page.locator('.sheet .cell', { hasText: 'Options' }).tap(); await page.waitForTimeout(600); check('options open over the file', (await page.locator('dialog[open]').count()) === 2)
     await page.keyboard.press('Escape'); await page.waitForTimeout(600); check('and close back to it', (await page.locator('dialog[open]').count()) === 1); quiet(page)
+  },
+
+  /** What a person expects of Back, however they got where they are. */
+  async back() {
+    const at = (page) => page.evaluate(() => (location.pathname === '/' ? location.hash.slice(1) || 'convert' : 'left'))
+    const goBack = async (page) => { await page.goBack().catch(() => {}); await page.waitForTimeout(500) }
+    const tab = async (page, name) => { await page.locator('nav, .top').getByRole('link', { name, exact: true }).first().click(); await page.waitForTimeout(150) }
+    const walk = async (page, ...n) => { for (const name of n) await tab(page, name) }
+    const each = async (kind, options) => {
+      const fresh = (o = {}) => { return open({ from: 'favicon.svg', ...options, ...o }) }
+      const is = async (page, name, want) => { const got = await at(page); check(`${kind}: ${name}`, got === want, `is at ${got}, not ${want}`) }
+
+      const a = await fresh(); await walk(a, 'Clean', 'Settings', 'Convert', 'Clean', 'Settings', 'Clean')
+      await goBack(a); await is(a, 'one Back leads to Convert after many tabs', 'convert')
+      await goBack(a); await is(a, 'Back on Convert leaves the app', 'left')
+
+      const b = await fresh(); await walk(b, 'Clean', 'Settings', 'Convert'); await goBack(b); await is(b, 'Back leaves when Convert was reached by its tab', 'left')
+
+      const c = await fresh(); await walk(c, 'Clean', 'Settings'); await c.getByRole('link', { name: /^All formats/ }).click(); await c.waitForTimeout(200)
+      await goBack(c); await is(c, 'Back on Formats leads to Settings', 'settings'); await goBack(c); await is(c, 'then to Convert', 'convert')
+      await c.goForward().catch(() => {}); await c.waitForTimeout(300); await is(c, 'Forward goes to where Back came from', 'settings')
+
+      const d = await fresh(); await walk(d, 'Settings'); await d.getByRole('link', { name: /^All formats/ }).click(); await d.waitForTimeout(200); await d.locator('.plain-back').click(); await d.waitForTimeout(200)
+      await is(d, 'the Settings button on Formats leads to Settings', 'settings'); await goBack(d); await is(d, 'and Back then leads to Convert, not to Formats again', 'convert')
+
+      const n = await fresh(); await tab(n, 'Settings'); await n.getByRole('link', { name: /^All formats/ }).click(); await n.evaluate(() => { const l = (t) => [...document.querySelectorAll('nav a')].find((a) => a.getAttribute('href') === t); l('#clean').click(); l('#convert').click(); l('#clean').click() }); await n.waitForTimeout(500)
+      await is(n, 'fast presses end on the last one', 'clean'); check(`${kind}: and it is what is shown`, (await n.locator('h1').first().textContent()) === 'Clean'); await goBack(n); await is(n, 'and one Back still leads to Convert', 'convert'); await goBack(n); await is(n, 'and the next one leaves', 'left')
+
+      const e = await fresh(); await walk(e, 'Clean', 'Settings'); await again(e); await goBack(e); await is(e, 'Back leads to Convert after a reload', 'convert')
+      const f = await fresh({ at: '#settings' }); await goBack(f); await is(f, 'Back leads to Convert from a link to Settings', 'convert')
+      const g = await fresh(); await walk(g, 'Clean', 'Clean', 'Clean'); await goBack(g); await is(g, 'pressing the same tab again adds nothing', 'convert')
+
+      const h = await fresh(); await add(h, 'jpg.jpg', 'png.png'); await walk(h, 'Clean', 'Settings'); await goBack(h)
+      await is(h, 'Back leads to Convert with files added', 'convert'); check(`${kind}: and the files are still there`, (await h.locator('.files li').count()) === 2)
+      // Whatever is open closes first, and nothing else moves.
+      const closes = async (name, page, what, where = 'convert') => { await page.waitForTimeout(600); check(`${kind}: ${name} opens`, await page.locator(what).count()); await goBack(page); const left = (await at(page)) === 'left'; check(`${kind}: Back closes ${name}`, !left && !(await page.locator(what).count()) && (await at(page)) === where, left ? 'left the app and lost the files' : `at ${await at(page)}, still open: ${await page.locator(what).count()}`) }
+      const i = await fresh(); await add(i, 'jpg.jpg'); await i.getByRole('button', { name: /^All \d+ formats/ }).click(); await closes('the format list', i, 'dialog[open], .menu')
+      const j = await fresh(); await tab(j, 'Clean'); await add(j, 'test/out/clean/meta.jpg'); await j.getByRole('button', { name: /^All details/ }).click(); await closes('All details', j, 'dialog[open]', 'clean')
+      await goBack(j); await is(j, 'the next Back leads to Convert', 'convert')
+      if (options.hasTouch) {
+        const k = await fresh(); await add(k, 'jpg.jpg'); await k.getByRole('button', { name: 'Options' }).click(); await closes('Options', k, 'dialog[open]')
+        const l = await fresh(); await add(l, 'jpg.jpg', 'png.png'); await l.locator('.file-main').first().click(); await closes('one file of many', l, 'dialog[open]')
+        const m = await fresh(); await add(m, 'jpg.jpg'); await m.getByRole('button', { name: 'Options' }).click(); await m.waitForTimeout(500); await m.getByRole('button', { name: 'Done', exact: true }).click(); await m.waitForTimeout(500)
+        await goBack(m); await is(m, 'a list closed by its own button leaves no step behind', 'left')
+      }
+    }
+    await Promise.all([each('phone', PHONE), each('computer', {})])
+  },
+
+  /** What people do that nobody plans for. */
+  async habits() {
+    const phase = (page) => page.locator('main').getAttribute('data-phase')
+    const tab = async (page, name) => { await page.locator('nav, .top').getByRole('link', { name, exact: true }).first().click(); await page.waitForTimeout(150) }
+    const asks = async (page) => { let asked = false; page.once('dialog', (d) => { asked = d.type() === 'beforeunload'; void d.accept() }); await page.close({ runBeforeUnload: true }); await new Promise((r) => setTimeout(r, 1500)); return asked }
+    const make = (name, body, mimeType = '') => ({ name, mimeType, buffer: Buffer.from(body) })
+    const give = async (page, ...f) => { await page.setInputFiles('input[type=file]', f); await page.waitForTimeout(400) }
+    const part = (name, f) => f().catch((e) => check(`${name} ran to the end`, false, e.message.slice(0, 400)))
+    await Promise.all([
+      part('impatient', async () => {
+        const p = await open(PHONE); await add(p, 'jpg.jpg', 'png.png'); await main(p).dblclick(); await p.waitForSelector('main[data-phase=done]'); check('a double press on Convert converts once', (await states(p)).join() === 'done,done')
+        let saved = 0; p.on('download', () => saved++); await main(p).dblclick(); await p.waitForTimeout(1000); check('a double press on Save saves once', saved === 1, saved)
+        await p.getByRole('button', { name: 'Clear' }).dblclick(); await p.waitForTimeout(300); check('a double press on Clear leaves the start screen', (await phase(p)) === 'start')
+        await p.getByRole('button', { name: 'Undo' }).click(); await p.waitForTimeout(300); check('Undo after it brings both files back', (await states(p)).length === 2); quiet(p)
+      }),
+      part('leaving', async () => {
+        const p = await open(); await p.locator('.side').click(); check('closing an empty page asks nothing', !(await asks(p)))
+        const q = await open(); await add(q, 'jpg.jpg'); await main(q).click(); await q.waitForSelector('main[data-phase=done]'); check('closing with a result that was not saved asks first', await asks(q))
+        const r = await open(); await add(r, 'jpg.jpg'); await run(r); await save(r); check('closing after saving asks nothing', !(await asks(r)))
+      }),
+      part('switching', async () => {
+        const p = await open(PHONE); await add(p, 'mp4.mp4', 'mov.mov'); await main(p).click(); await tab(p, 'Settings'); await tab(p, 'Clean'); await tab(p, 'Convert')
+        await p.waitForSelector('main[data-phase=done]', { timeout: 60000 }); check('converting goes on while other tabs are open', (await states(p)).every((s) => s === 'done'))
+        const o = await open(PHONE); await add(o, 'jpg.jpg'); await chip(o, 'WEBP').click(); await tab(o, 'Settings'); await tab(o, 'Convert'); check('the chosen format stays after a visit to Settings', /WEBP/.test(await o.locator('.foot .chip[aria-checked=true], .foot .chip[aria-pressed=true]').first().textContent()))
+        await tab(o, 'Settings'); await o.locator('.app').evaluate(() => { for (const e of [document.scrollingElement, ...document.querySelectorAll('main, main *')]) e.scrollTop = 200 })
+        const top = () => o.evaluate(() => Math.max(...[document.scrollingElement, ...document.querySelectorAll('main, main *')].map((e) => e.scrollTop)))
+        const was = await top(); await o.getByRole('link', { name: /^All formats/ }).click(); await o.waitForTimeout(300); check('Formats opens at its top', (await top()) === 0, await top())
+        await o.goBack(); await o.waitForTimeout(400); check('Back to Settings returns to the same place in the list', Math.abs((await top()) - was) < 5, `${await top()}, was ${was}`); quiet(p); quiet(o)
+      }),
+      part('turning', async () => {
+        const p = await open(PHONE); await add(p, 'jpg.jpg', 'png.png'); await chip(p, 'WEBP').click(); await p.getByRole('button', { name: 'Options' }).click(); await p.waitForTimeout(500)
+        for (const [width, height] of [[874, 402], [402, 874], [874, 402]]) { await p.setViewportSize({ width, height }); await p.waitForTimeout(250) }
+        check('turning the phone keeps the files', (await p.locator('.files li').count()) === 2); check('and leaves no closed-off page', !(await p.locator('dialog[open]').count()))
+        const b = await main(p).boundingBox(); check('the main button is on the screen sideways', b && b.y >= 0 && b.y + b.height <= 402, JSON.stringify(b)); await audit(p, 'sideways', 40)
+        await p.setViewportSize({ width: 402, height: 874 }); await p.waitForTimeout(400); await p.keyboard.press('Escape'); await p.waitForTimeout(500); await run(p); check('and it still converts', (await phase(p)) === 'done'); quiet(p)
+      }),
+      part('odd files', async () => {
+        const p = await open(PHONE), evil = '<img src=x onerror=window.hit=1>.csv', long = 'a very long name '.repeat(14) + '.csv'
+        await give(p, make('empty.jpg', ''), make('broken.png', 'not a picture'), make('UPPER.CSV', 'a,b\n1,2'), make(evil, 'a\n1'), make(long, 'a\n1'), make('عربي 😀.csv', 'a\n1'))
+        const ready = await states(p); await run(p); await p.waitForTimeout(300)
+        const s = await states(p), t = await p.locator('.files li').allTextContents()
+        check('every odd file is listed', ready.length === 6, ready.length); check('an empty file fails and says so', s[0] === 'error' && t[0].length > 25, t[0]); check('a broken file fails and says so', s[1] === 'error', t[1])
+        check('the good files beside them still convert', s.slice(2).every((x) => x === 'done'), s.join()); check('a file name is never run as code', !(await p.evaluate(() => window.hit)))
+        check('no raw error text is shown', !/undefined|\[object|TypeError|at .*\.js|0x[0-9a-f]|null/i.test(t.join()), t.join(' | ').slice(0, 300)); await audit(p, 'odd files', 40)
+        const q = await open(PHONE); await give(q, make('noextension', 'x')); check('a file with no ending is refused in plain words', /^noextension was not added/.test(await q.locator('.problem').textContent().catch(() => '')) && !/read NOEXTENSION/.test(await q.locator('.problem').textContent()), await q.locator('.problem').textContent().catch(() => 'nothing'))
+        await give(q, make('same.csv', 'a\n1'), make('same.csv', 'a\n2')); await run(q); const [, z] = await save(q); check('two files with one name are both saved', z.toString('latin1').match(/same[^/]*?\.\w+/g)?.filter((x, i, l) => l.indexOf(x) === i).length >= 2)
+        const many = await open(PHONE); await give(many, ...Array.from({ length: 200 }, (_, i) => make(`${i}.csv`, 'a,b\n1,2'))); const began = Date.now(); await run(many); check('200 files convert', (await states(many)).every((x) => x === 'done')); check('in under 20 seconds', Date.now() - began < 20000, Date.now() - began); quiet(p); quiet(many)
+      }),
+      part('dropping', async () => {
+        const p = await open(); await add(p, 'jpg.jpg')
+        const drop = (kind) => p.evaluate((kind) => { const d = new DataTransfer(); if (kind === 'file') d.items.add(new File(['a\n1'], 'dropped.csv')); else d.setData('text/uri-list', 'https://example.com/'); const e = new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true }); document.querySelector('.top').dispatchEvent(new DragEvent('dragenter', { dataTransfer: d, bubbles: true, cancelable: true })); document.querySelector('.top').dispatchEvent(e); return e.defaultPrevented }, kind)
+        check('a file dropped on the top bar is added', (await drop('file')) && (await p.waitForTimeout(300), (await p.locator('.files li').count()) === 2)); check('a dropped link does not replace the page', await drop('link'))
+        // Firefox gives a made-up paste no files, so only the others can be asked.
+        if (engine !== 'firefox') { await p.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['a\n1'], 'pasted.csv')); window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true })) }); await p.waitForTimeout(300); check('a pasted file is added', (await p.locator('.files li').count()) === 3) }
+        quiet(p)
+      }),
+      part('addresses', async () => {
+        for (const at of ['#nothing', '#', '#CLEAN', '?utm_source=chatgpt.com', '?x=1#clean']) { const p = await open({ ...PHONE, at }); check(`${at} opens the app`, (await p.locator('.tab-bar a[aria-current=page]').count()) === 1 && !p.problems.length, p.problems.join()); await p.context().close() }
+      }),
+      part('blocked storage', async () => {
+        const p = await open({ ...PHONE, start: () => { for (const k of ['localStorage', 'sessionStorage', 'caches', 'indexedDB']) Object.defineProperty(window, k, { get() { throw new DOMException('Blocked', 'SecurityError') } }) } }); await add(p, 'jpg.jpg'); await run(p); check('it converts with storage blocked', (await phase(p)) === 'done'); await tab(p, 'Settings'); check('and Settings opens', (await p.locator('h1').count()) === 1)
+        check('no errors with storage blocked', !p.problems.length, p.problems.join(' | '))
+      }),
+      part('a new version', async () => {
+        // The site was updated while this page was open: parts it has not loaded yet are gone.
+        const p = await open({ ...PHONE, serviceWorkers: 'block' })
+        await p.route(/\/assets\/.*\.js/, (r) => r.fulfill({ status: 404, body: 'gone' })); await add(p, 'xlsx.xlsx'); await p.waitForTimeout(300); await run(p)
+        const said = await p.locator('main').textContent(); check('a part that is gone fails in plain words', (await phase(p)) === 'failed' && !/dynamically imported|module|http/i.test(said), said.slice(0, 200))
+        await p.unroute(/\/assets\/.*\.js/); const more = p.getByRole('button', { name: 'Try again' }); check('and offers to try again', await more.count(), said.slice(0, 250)); if (await more.count()) { // Safari's engine may need a second press.
+          for (let i = 0; i < 2 && await more.count(); i++) { await more.first().click(); await p.waitForTimeout(200); await p.waitForSelector('main[data-phase=done], main[data-phase=failed]', { timeout: 20000 }) }
+          check('trying again works', (await phase(p)) === 'done', (await p.locator('main').textContent()).slice(0, 200)) }
+      }),
+      part('large text', async () => {
+        const p = await open(PHONE), style = (css) => p.evaluate((css) => { const c = new CSSStyleSheet(); c.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, c] }, css), space = () => style('*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}')
+        const sideways = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        await style('html{font-size:200%!important}'); await add(p, 'jpg.jpg'); check('text at 200%: nothing scrolls sideways', (await sideways()) <= 0, await sideways()); check('text at 200%: the main button is on the screen', (await main(p).boundingBox()).y < 874 - 40)
+        await space(); check('wide text spacing: nothing scrolls sideways', (await sideways()) <= 0, await sideways())
+      }),
+      part('keyboard', async () => {
+        const p = await open(); await add(p, 'jpg.jpg'); await p.evaluate(() => document.activeElement?.blur()); const seen = new Set(), bare = new Set()
+        for (let i = 0; i < 40; i++) { await p.keyboard.press('Tab'); const r = await p.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return; const s = getComputedStyle(e), box = e.closest('label') ? getComputedStyle(e.closest('label')) : s; return [(e.ariaLabel || e.textContent || e.type).trim().slice(0, 30), s.outlineStyle !== 'none' || s.boxShadow !== 'none' || box.outlineStyle !== 'none' || box.boxShadow !== 'none' || !!e.nextElementSibling && getComputedStyle(e.nextElementSibling).outlineStyle !== 'none'] }); if (r) { seen.add(r[0]); if (!r[1]) bare.add(r[0]) } }
+        check('the keyboard reaches the main button', [...seen].some((x) => /^Convert$/.test(x)), [...seen].join()); check('every stop shows where the keyboard is', !bare.size, [...bare].join())
+      }),
+    ])
   },
 
   /** Adding Decant to a phone. Chrome asks its question only on a real phone, so a stand-in is used here. */
@@ -524,6 +661,6 @@ const suites = {
 }
 await suites[only]().catch((e) => check(`${only} ran to the end`, false, e.message.slice(0, 600) + (e.stack.match(/ui\.mjs:\d+/g) ?? []).join(' ')))
 mkdirSync('test/out/ui', { recursive: true })
-writeFileSync(`test/out/ui/${only}.json`, JSON.stringify(results))
+writeFileSync(`test/out/ui/${only}${engine === 'chromium' ? '' : '-' + engine}.json`, JSON.stringify(results))
 console.log(`${only}: ${results.filter((r) => r.ok).length}/${results.length}`)
 await browser.close(); process.exit(0)

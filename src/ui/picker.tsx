@@ -4,7 +4,7 @@ import { FAMILIES, REASONS, type Format } from '../formats'
 import { FileIcon } from './file-icon'
 import { Icon } from './parts'
 import { calm } from './spring'
-import { tellBack } from './back'
+import { useBackCloses } from './back'
 import { Sheet } from './sheet'
 import { useStore } from './store'
 
@@ -88,9 +88,9 @@ function Popover({ onClose, children }: { onClose: () => void; children: (leave:
     el.querySelector('input')!.focus({ preventScroll: true })
     const away = (e: PointerEvent) => { if (!el.contains(e.target as Node)) leave() }
     document.addEventListener('pointerdown', away)
-    tellBack()
-    return () => { document.removeEventListener('pointerdown', away); if (el.contains(document.activeElement) || document.activeElement === document.body) opener?.focus({ preventScroll: true }); setTimeout(tellBack) }
+    return () => { document.removeEventListener('pointerdown', away); if (el.contains(document.activeElement) || document.activeElement === document.body) opener?.focus({ preventScroll: true }) }
   }, [])
+  useBackCloses()
   return (
     <div className="menu" ref={box} role="dialog" aria-label="Convert to" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave() } }}
       onFocusOut={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) leave() }}>{children(leave)}</div>

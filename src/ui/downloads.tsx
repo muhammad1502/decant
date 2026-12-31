@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { download, KINDS, megabytes, onSaved, refresh, room, roomTaken, savedState, sizeOfKind, stop, unsaved, type Part } from '../saved'
 import { count } from './count'
 import { Icon } from './parts'
+import { go } from './back'
 import { Sheet } from './sheet'
 import { bytes, isApp, toast } from './store'
 
@@ -60,7 +61,7 @@ export function Reminder() {
   if (!unsaved().length) return null
   return <div className="card reminder">
     <span className="cell-text"><b>{now ? 'Downloading converters' : 'Converters not saved yet'}</b><small>{now ? 'Keep Decant open until this is done.' : `${total()} MB, needed for some files.`}</small></span>
-    <button type="button" className="small-button" onClick={() => { if (!now) start(); location.hash = 'settings' }}>{now ? 'Show' : 'Download'}</button>
+    <button type="button" className="small-button" onClick={() => { if (!now) start(); go('settings') }}>{now ? 'Show' : 'Download'}</button>
   </div>
 }
 
@@ -79,7 +80,7 @@ export function FirstWarning({ wide }: { wide: boolean }) {
     <div className="card">{unsaved().map((k) => <div key={k.id} className="cell cell-row"><span>{k.name}</span><span className="cell-value">{sizeOfKind(k)} MB</span></div>)}</div>
     <p className="firm-more">Uses about {Math.round(room() / 1e7) * 10} MB of space. You can also choose one by one in Settings.</p>
     <div className="firm-buttons">
-      <button type="button" className="button" onClick={() => { start(); location.hash = 'settings'; leave() }}>Download all, {total()} MB</button>
+      <button type="button" className="button" onClick={() => { start(); go('settings'); leave() }}>Download all, {total()} MB</button>
       <button type="button" className="button button-second" onClick={() => leave()}>Not now</button>
     </div>
   </>}</Sheet>

@@ -1,7 +1,8 @@
 // Writes PROOF.md from the saved test results, so no number in it is typed by hand: node test/proof.mjs
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'vite'
-const read = (d) => readdirSync('test/out/' + d).map((f) => JSON.parse(readFileSync(`test/out/${d}/${f}`)))
+// Runs in other browsers are kept apart from the totals.
+const read = (d) => readdirSync('test/out/' + d).filter((f) => !/-(firefox|webkit)\./.test(f)).map((f) => JSON.parse(readFileSync(`test/out/${d}/${f}`)))
 const server = await createServer({ server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom', logLevel: 'error' })
 const { FORMATS, pairs, format, targetsFor } = await server.ssrLoadModule('/src/formats.ts')
 const { groupsFor } = await server.ssrLoadModule('/src/settings.ts')
@@ -114,7 +115,7 @@ These were not compared with another app. On a real connection the first use als
 
 ## Not tested at all
 
-- Safari, Firefox, and real phones. Everything here ran in desktop Chrome.
+- Real phones, and Safari itself. The totals here are from desktop Chrome. The Back and everyday checks also pass in Firefox and in WebKit, the engine of Safari.
 - Files near the 2 GB limit, and long videos
 - Whether anyone finds it easier, faster or nicer than another converter
 `)

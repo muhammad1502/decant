@@ -85,7 +85,7 @@ html[data-app] .app { position: fixed; inset: 0; height: auto; }
 
 /* A message shows above the buttons, never over them. */
 .app > .side { order: 1; } .tab-bar { order: 2; }
-.tab-bar { flex: none; position: relative; display: flex; padding-bottom: var(--bottom); background: var(--panel); border-top: 1px solid var(--line); }
+.tab-bar { flex: none; position: relative; overflow: hidden; display: flex; padding-bottom: var(--bottom); background: var(--panel); border-top: 1px solid var(--line); }
 /* Three equal tabs, so the pill needs no measuring. */
 .tab-pill { position: absolute; top: 5px; left: 0; width: calc(100% / 3); transform: translateX(calc(var(--at) * 100%)); transition: transform 0.3s var(--ease); }
 .tab-pill::before { content: ''; display: block; width: 60px; height: 30px; margin: auto; border-radius: 99px; background: var(--fill); }
@@ -424,6 +424,7 @@ input[type='color']::-webkit-color-swatch { border: 1.5px solid var(--fill-2); b
   .mark-a { fill: #86e2cb; } .mark-b { fill: #f68b79; }
   .segment { position: absolute; left: 50%; transform: translateX(-50%); display: flex; padding: 3px; border-radius: 99px; background: var(--fill); }
   .segment a { position: relative; display: grid; place-items: center; min-height: 38px; padding: 0 18px; border-radius: 99px; font-size: 15px; font-weight: 500; color: var(--text-2); }
+  @media (pointer: coarse) { .segment a { min-height: 44px; } }
   .segment a[aria-current] { font-weight: 600; color: var(--text); }
   .work { grid-column: 1; }
   .work-scroll { padding: 0 24px 24px; }

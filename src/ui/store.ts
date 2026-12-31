@@ -3,7 +3,9 @@ import { canConvert, candidates, cleanFor, defaultTarget, format, isClean, type 
 import type { Checked, MetaReport } from '../clean'
 import { defaultsFor, groupsFor, type Settings } from '../settings'
 import { convert, needs, prepare, type Output } from '../convert'
+import { PART_GONE } from '../engines/pool'
 import { agree, refresh, topUp } from '../saved'
+import { go } from './back'
 import { count, countOnce } from './count'
 
 export interface Job {
@@ -80,10 +82,10 @@ export function addFiles(files: Iterable<File>, wanted?: string) {
   set({
     jobs: [...state.jobs, ...jobs], ...old(clean),
     problem: !refused.length ? '' : clean ? `${refused.length > 1 ? `${refused.length} files were` : `${refused[0]} was`} not added. Clean works on photos, and on MP4, MOV and 3GP videos.`
-      : refused.length > 1 ? `${refused.length} files were not added. Decant cannot read their formats.` : OLD_OFFICE[ext] ?? `${refused[0]} was not added. Decant cannot read ${ext!.toUpperCase()} files.`,
+      : refused.length > 1 ? `${refused.length} files were not added. Decant cannot read their formats.` : !refused[0].includes('.') ? `${refused[0]} was not added. Its name has no ending, such as .jpg, so Decant cannot tell what it is.` : OLD_OFFICE[ext] ?? `${refused[0]} was not added. Decant cannot read ${ext!.toUpperCase()} files.`,
   })
   // Files dropped on the settings, or sent by another app, open the place they belong to.
-  if (jobs.length && (location.hash === '#clean') !== clean || /^#(settings|formats|favorites)$/.test(location.hash)) location.hash = clean ? 'clean' : 'convert'
+  if (jobs.length && (location.hash === '#clean') !== clean || /^#(settings|formats|favorites)$/.test(location.hash)) go(clean ? 'clean' : 'convert')
   prepareAll(jobs)
   // Converting never shows what is hidden in a file, so only Clean reads it.
   if (clean) void inspectAll(jobs)
@@ -242,7 +244,10 @@ async function runJob(id: string) {
     agree(parts, false)
     void refresh()
     if (control.signal.aborted) patch(id, fresh)
-    else patch(id, { status: 'error', progress: 0, stage: '', error: e instanceof Error ? e.message : String(e) })
+    else {
+      const said = e instanceof Error ? e.message : String(e)
+      patch(id, { status: 'error', progress: 0, stage: '', error: /imported module|module script/i.test(said) ? PART_GONE : said })
+    }
   } finally { if (running.get(id) === control) running.delete(id) }
 }
 
@@ -326,16 +331,22 @@ async function saveOnAndroid(blob: Blob, name: string) {
 const asFiles = (outputs: Output[]) => outputs.map((o) => new File([o.blob], o.name.split('/').pop()!, { type: o.blob.type }))
 /** Whether this phone's share sheet takes these files. Browsers allow only some kinds. */
 export const canShare = (outputs: Output[]) => outputs.length > 0 && (isAndroidApp || !!navigator.canShare?.({ files: asFiles(outputs) }))
+/** Results that were saved or shared, so leaving does not ask about them. */
+const kept = new WeakSet<Output>()
+const keep = (outputs: Output[]) => outputs.forEach((o) => kept.add(o))
+/** Whether leaving now would lose work. */
+export const unsaved = () => state.jobs.some((j) => j.status === 'working' || (j.status === 'done' && !(state.joined && !isClean(j.to) && kept.has(state.joined)) && j.outputs.some((o) => !kept.has(o))))
 /** Sends the results to another app, without leaving a copy in Downloads. */
 export async function shareOutputs(outputs: Output[]) {
   count('share')
-  if (!android) return navigator.share({ files: asFiles(outputs) }).catch((e) => { if (e.name !== 'AbortError') toast('These files could not be shared. Save them instead.') })
+  if (!android) return navigator.share({ files: asFiles(outputs) }).then(() => keep(outputs)).catch((e) => { if (e.name !== 'AbortError') toast('These files could not be shared. Save them instead.') })
   const files: string[] = []
   for (const o of outputs) {
     const file = await handOver(o.blob, o.name.split('/').pop()!, true)
     if (!file) return toast(FULL)
     files.push(file)
   }
+  keep(outputs)
   android!.share(JSON.stringify(files))
 }
 
@@ -364,7 +375,7 @@ export function save(blob: Blob, name: string) {
 
 export async function saveOutputs(outputs: Output[], name: string) {
   count('save', outputs.length === 1 ? 'one' : 'zip')
-  if (outputs.length === 1) return save(outputs[0].blob, outputs[0].name)
+  if (outputs.length === 1) { keep(outputs); return save(outputs[0].blob, outputs[0].name) }
   const used = new Set<string>()
   const files: { name: string; blob: Blob }[] = []
   for (const o of outputs) {
@@ -377,6 +388,7 @@ export async function saveOutputs(outputs: Output[], name: string) {
   try {
     const { makeZip } = await import('../clean/zip')
     save(await makeZip(files), `${name}.zip`)
+    keep(outputs)
   } catch (e) { toast(e instanceof Error ? e.message : 'The ZIP could not be made.') }
 }
 
@@ -390,7 +402,7 @@ export async function saveEach(outputs: Output[]) {
 /** Files shared to the installed website. The service worker keeps them until the page is there. */
 export async function receiveShared() {
   if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return
-  history.replaceState(null, '', location.pathname)
+  history.replaceState(history.state, '', location.pathname)
   const files: File[] = []
   try {
     const cache = await caches.open('decant-shared')

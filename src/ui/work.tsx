@@ -371,12 +371,14 @@ export function DropVeil({ clean }: { clean: boolean }) {
   const depth = useRef(0)
   useEffect(() => {
     const to = clean ? 'clean' : undefined
+    const field = (e: DragEvent) => (e.target as Element).closest?.('input:not([type=file])')
     const has = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
     const on: Partial<{ [K in keyof WindowEventMap]: (e: WindowEventMap[K]) => void }> = {
       dragenter: (e) => { if (has(e)) { e.preventDefault(); depth.current++; setOver(true) } },
       dragleave: (e) => { if (has(e) && --depth.current <= 0) { depth.current = 0; setOver(false) } },
-      dragover: (e) => { if (has(e)) e.preventDefault() },
-      drop: (e) => { if (!has(e)) return; e.preventDefault(); depth.current = 0; setOver(false); addFiles(e.dataTransfer!.files, to) },
+      // A link dropped on the page would open in its place. Text may still go into a field.
+      dragover: (e) => { if (has(e)) e.preventDefault(); else if (!field(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'none' } },
+      drop: (e) => { if (!has(e)) { if (!field(e)) e.preventDefault(); return } e.preventDefault(); depth.current = 0; setOver(false); addFiles(e.dataTransfer!.files, to) },
       paste: (e) => { if (e.clipboardData?.files.length) addFiles(e.clipboardData.files, to) },
     }
     const all = Object.entries(on) as [string, EventListener][]

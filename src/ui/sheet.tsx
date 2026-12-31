@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
-import { tellBack } from './back'
+import { useBackCloses } from './back'
 import { useBottomSheet } from './spring'
 import { Toast } from './toast'
 
@@ -11,9 +11,8 @@ export function Sheet({ title, left, done = 'Done', tall, reading, firm, onClose
     dialog.current!.showModal()
     // The first button would show a focus ring that nobody asked for.
     dialog.current!.focus({ preventScroll: true })
-    tellBack()
-    return () => { setTimeout(tellBack) }
   }, [])
+  useBackCloses()
   const { leave, hold } = useBottomSheet(dialog, () => dialog.current?.close())
   return (
     <dialog ref={dialog} className="sheet" tabIndex={-1} data-tall={tall || undefined} data-firm={firm || undefined} aria-label={title}
